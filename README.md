@@ -2,6 +2,10 @@
 
 ScriptMind is a local-first screenplay editor for Apple Silicon Macs. Its continuous writing surface has a scene and note outline, an element panel, and a focus mode.
 
+## Download
+
+Download the signed Apple Silicon ZIP, unzip it, and move ScriptMind to Applications. [ScriptMind releases](https://github.com/chere005/ScriptMind/releases/latest)
+
 ## Writing
 
 Open a screenplay from the project name in the title bar. A first-run sample shows the core element types and how they read in a draft.
@@ -30,3 +34,5 @@ Fountain exchange covers the screenplay elements available in the editor. Inline
 Use Node 22.12 or later. Run `npm ci` and `npx install-electron` once, then `npm start`. Run `npm run preflight` before merging or releasing. Desktop tests open hidden windows and use temporary libraries.
 
 On macOS, `npm run package:mac` creates an ad-hoc-signed Apple Silicon development app in `dist/ScriptMind-darwin-arm64`.
+
+For a public build, run the preflight and then `npm run release:mac` from a clean committed tree on an Apple Silicon Mac. Set `SCRIPT_MIND_SIGN_IDENTITY` to select a Developer ID Application certificate and `SCRIPT_MIND_NOTARY_PROFILE` to select a notarytool keychain profile. Use `npm run release:mac -- --verify` to check the notarized ZIP and its SHA-256 checksum before publishing them with the matching Git tag.

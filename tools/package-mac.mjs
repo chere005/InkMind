@@ -1,56 +1,72 @@
 import { execFileSync } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { packager } from '@electron/packager';
 import { _electron as electron } from '@playwright/test';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const electronFiles = join(root, 'node_modules/electron/dist');
-const [output] = await packager({
-  dir: root,
-  name: 'ScriptMind',
-  platform: 'darwin',
-  arch: 'arm64',
-  out: join(root, 'dist'),
-  overwrite: true,
-  asar: true,
-  appBundleId: 'net.mindsuite.scriptmind',
-  appCategoryType: 'public.app-category.productivity',
-  icon: join(root, 'assets/icons/desktop/icon.icns'),
-  extraResource: ['LICENSE', 'LICENSES.chromium.html'].map(file => join(electronFiles, file)),
-  ignore: [
-    /^\/(?:tests|tools|test-results|playwright-report|assets\/icons\/(?:ios|android|web))(?:\/|$)/,
-    /^\/(?:AGENTS\.md|README\.md|playwright\.config\.mjs|package-lock\.json)$/,
-  ],
-  osxSign: {
-    identity: '-',
-    identityValidation: false,
-    optionsForFile: () => ({
-      entitlements: join(root, 'tools/entitlements.local.plist'),
-      hardenedRuntime: false,
-    }),
-  },
-});
-const app = join(output, 'ScriptMind.app');
-execFileSync('codesign', ['--verify', '--deep', '--strict', app], { stdio: 'inherit' });
+export const macEntitlements = join(root, 'tools/entitlements.mac.plist');
 
-const profile = await mkdtemp(join(tmpdir(), 'scriptmind-package-'));
-let running;
-try {
-  running = await electron.launch({
-    executablePath: join(app, 'Contents/MacOS/ScriptMind'),
-    cwd: profile,
-    env: { ...process.env, SCRIPT_MIND_TEST_ROOT: profile, SCRIPT_MIND_TEST_HIDDEN: '1' },
-    timeout: 12_000,
+export async function packageMac({ out = join(root, 'dist'), identity = '-', keychain } = {}) {
+  const release = identity !== '-';
+  const [output] = await packager({
+    dir: root,
+    name: 'ScriptMind',
+    platform: 'darwin',
+    arch: 'arm64',
+    out,
+    overwrite: true,
+    asar: true,
+    appBundleId: 'net.mindsuite.scriptmind',
+    appCategoryType: 'public.app-category.productivity',
+    icon: join(root, 'assets/icons/desktop/icon.icns'),
+    extraResource: ['LICENSE', 'LICENSES.chromium.html'].map(file => join(electronFiles, file)),
+    ignore: [
+      /^\/(?!assets(?:\/|$)|src(?:\/|$)|package\.json$|LICENSE$)/,
+      /^\/assets\/icons\/(?:ios|android|web)(?:\/|$)/,
+    ],
+    osxSign: {
+      identity,
+      keychain,
+      identityValidation: release,
+      preAutoEntitlements: false,
+      preEmbedProvisioningProfile: false,
+      optionsForFile: () => ({
+        entitlements: macEntitlements,
+        hardenedRuntime: release,
+      }),
+    },
   });
-  const window = await running.firstWindow({ timeout: 12_000 });
-  await window.getByRole('heading', { name: 'The Quiet Hour' }).waitFor({ timeout: 10_000 });
-  await window.getByRole('textbox', { name: 'Screenplay editor' }).waitFor({ timeout: 10_000 });
-  console.log('Packaged ScriptMind loaded its sample in a hidden window.');
-} finally {
-  if (running) await running.close();
-  await rm(profile, { recursive: true, force: true });
+  const app = join(output, 'ScriptMind.app');
+  execFileSync('codesign', ['--verify', '--deep', '--strict', app], { stdio: 'inherit' });
+  return app;
 }
-console.log(app);
+
+export async function smokeMac(app) {
+  const profile = await mkdtemp(join(tmpdir(), 'scriptmind-package-'));
+  let running;
+  try {
+    running = await electron.launch({
+      executablePath: join(app, 'Contents/MacOS/ScriptMind'),
+      cwd: profile,
+      env: { ...process.env, SCRIPT_MIND_TEST_ROOT: profile, SCRIPT_MIND_TEST_HIDDEN: '1' },
+      timeout: 18_000,
+    });
+    const window = await running.firstWindow({ timeout: 15_000 });
+    await window.getByRole('heading', { name: 'The Quiet Hour' }).waitFor({ timeout: 10_000 });
+    await window.getByRole('textbox', { name: 'Screenplay editor' }).waitFor({ timeout: 10_000 });
+    console.log('Packaged ScriptMind loaded its sample in a hidden window.');
+  } finally {
+    try { if (running) await running.close(); }
+    finally { await rm(profile, { recursive: true, force: true }); }
+  }
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const app = await packageMac();
+  await smokeMac(app);
+  console.log(app);
+}

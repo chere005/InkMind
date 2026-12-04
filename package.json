@@ -1,6 +1,6 @@
 {
   "name": "scriptmind",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "A local-first screenplay editor.",
   "productName": "ScriptMind",
@@ -13,7 +13,8 @@
     "desktop:check": "npm run build && playwright test",
     "preflight": "npm test && npm run test:desktop",
     "package:mac": "sh tools/heavy-run.sh npm run mac:build",
-    "mac:build": "npm run build && node tools/package-mac.mjs"
+    "mac:build": "npm run build && node tools/package-mac.mjs",
+    "release:mac": "node tools/release-mac.mjs"
   },
   "devDependencies": {
     "@electron/packager": "20.3.1",
