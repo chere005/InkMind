@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>ScriptMind</title>
+  <link rel="icon" href="../../assets/logo.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="titlebar">
+    <div class="brand"><img src="../../assets/logo.svg" alt=""><span>ScriptMind</span></div>
+    <div class="titlebar-divider"></div>
+    <button type="button" class="document-picker" data-command="library" title="Open script library">
+      <span id="window-title">Script library</span><span data-icon="chevron-down"></span>
+    </button>
+    <div class="titlebar-actions">
+      <button type="button" class="icon-button" data-command="focus" title="Focus mode" aria-label="Focus mode" aria-pressed="false" data-icon="expand"></button>
+      <button type="button" class="icon-button" data-command="theme" title="Switch color theme" aria-label="Switch color theme" data-icon="sun"></button>
+      <button type="button" class="primary-button top-export" data-command="export"><span data-icon="share"></span>Export</button>
+    </div>
+  </header>
+
+  <main class="workspace" id="workspace">
+    <aside class="outline-panel" aria-label="Script navigation">
+      <div class="aside-top">
+        <div class="aside-label">Project</div>
+        <div class="aside-tools">
+          <button type="button" class="icon-button" data-command="library" aria-label="Script library" title="Script library" data-icon="folder"></button>
+          <button type="button" class="icon-button" data-command="new" aria-label="New script" title="New script" data-icon="plus"></button>
+        </div>
+      </div>
+      <button type="button" class="project-card" data-command="title">
+        <span class="project-icon" data-icon="file"></span>
+        <span class="project-card-copy"><strong id="project-name">ScriptMind</strong><small>Screenplay</small></span>
+        <span class="project-edit" data-icon="edit"></span>
+      </button>
+      <div class="outline-tabs" role="tablist" aria-label="Navigate by">
+        <button type="button" id="scenes-tab" role="tab" aria-controls="outline-list" aria-selected="true" data-outline-tab="scenes">Scenes <span id="scene-count">0</span></button>
+        <button type="button" id="notes-tab" role="tab" aria-controls="outline-list" aria-selected="false" tabindex="-1" data-outline-tab="notes">Notes <span id="note-count">0</span></button>
+      </div>
+      <div id="outline-list" class="outline-list" role="tabpanel" aria-labelledby="scenes-tab"></div>
+      <div class="aside-bottom">
+        <button type="button" class="aside-link" data-command="shortcuts"><span data-icon="keyboard"></span>Keyboard shortcuts</button>
+      </div>
+    </aside>
+
+    <section class="writing" aria-label="Screenplay workspace">
+      <div class="writing-bar">
+        <button type="button" class="icon-button" data-command="outline" title="Toggle outline" aria-label="Toggle outline" aria-pressed="true" data-icon="panel-left"></button>
+        <span class="tool-divider"></span>
+        <button type="button" class="icon-button" data-command="undo" title="Undo" aria-label="Undo" data-icon="undo"></button>
+        <button type="button" class="icon-button" data-command="redo" title="Redo" aria-label="Redo" data-icon="redo"></button>
+        <button type="button" class="format-button" data-command="formats" aria-haspopup="dialog" title="Change element type">
+          <span id="current-type-icon" data-icon="scene"></span>
+          <span id="current-type">Scene heading</span>
+          <span data-icon="chevrons"></span>
+        </button>
+        <div class="writing-bar-right">
+          <button type="button" class="icon-button" data-command="find" title="Find in screenplay" aria-label="Find in screenplay" aria-expanded="false" data-icon="search"></button>
+          <span class="tool-divider"></span>
+          <button type="button" class="icon-button" data-command="inspector" title="Toggle elements panel" aria-label="Toggle elements panel" aria-pressed="true" data-icon="panel-right"></button>
+        </div>
+      </div>
+
+      <div id="find-bar" class="find-bar" role="search" hidden>
+        <input type="search" id="find-input" placeholder="Find in screenplay" aria-label="Find in screenplay">
+        <span id="find-count" aria-live="polite"></span>
+        <button type="button" class="icon-button" data-command="find-prev" aria-label="Previous match" title="Previous match" data-icon="chevron-up"></button>
+        <button type="button" class="icon-button" data-command="find-next" aria-label="Next match" title="Next match" data-icon="chevron-down"></button>
+        <button type="button" class="icon-button" data-command="find-close" aria-label="Close search" title="Close search" data-icon="x"></button>
+      </div>
+
+      <div class="writing-scroll" id="writing-scroll">
+        <div class="paper" id="paper" hidden>
+          <header class="paper-title">
+            <h1><button type="button" id="paper-title" class="paper-title-button" data-command="title" title="Edit title page">Untitled Screenplay</button></h1>
+            <button type="button" id="paper-author" class="paper-byline" data-command="title" title="Edit byline">Add a byline</button>
+            <span class="paper-rule"></span>
+          </header>
+          <div id="editor"></div>
+        </div>
+        <p class="loading" id="loading-state" role="status">Opening your library…</p>
+      </div>
+    </section>
+
+    <aside class="inspector-panel" aria-label="Screenplay tools">
+      <div class="inspector-scroll">
+        <div class="inspector-heading"><span>Elements</span><span data-icon="layers"></span></div>
+        <div class="element-buttons" id="element-buttons" aria-label="Change element type"></div>
+        <div class="inspector-section">
+          <div class="inspector-heading"><span>Insert</span><span data-icon="plus"></span></div>
+          <div id="insert-tools" class="insert-tools">
+            <button type="button" data-command="scene"><span data-icon="scene"></span><span>Build a scene</span><span data-icon="chevron-right"></span></button>
+            <button type="button" data-command="timestamp"><span data-icon="clock"></span><span>Timestamp</span><span data-icon="chevron-right"></span></button>
+            <button type="button" data-command="note"><span data-icon="note"></span><span>Writer’s note</span><span data-icon="chevron-right"></span></button>
+            <button type="button" data-command="title"><span data-icon="title"></span><span>Title page</span><span data-icon="chevron-right"></span></button>
+          </div>
+        </div>
+      </div>
+      <div class="inspector-bottom"><kbd>Tab</kbd><span>Cycle element types</span></div>
+    </aside>
+  </main>
+
+  <footer class="statusbar">
+    <button id="save-status" type="button" data-command="save" title="Save now"><span class="status-dot"></span><span id="save-label" role="status">Opening library</span></button>
+    <div class="status-details" id="stats" aria-label="Screenplay statistics"></div>
+    <button type="button" class="focus-exit" data-command="focus">Exit focus <kbd>Esc</kbd></button>
+  </footer>
+  <div id="toast" role="status" class="toast" hidden></div>
+
+  <dialog id="dialog" aria-labelledby="dialog-title">
+    <header class="dialog-header"><h2 id="dialog-title"></h2><button type="button" class="icon-button" data-command="dialog-close" aria-label="Close dialog" data-icon="x"></button></header>
+    <div id="dialog-body"></div>
+  </dialog>
+  <script type="module" src="bundle.js"></script>
+</body>
+</html>

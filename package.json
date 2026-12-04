@@ -1,0 +1,33 @@
+{
+  "name": "scriptmind",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A local-first screenplay editor.",
+  "productName": "ScriptMind",
+  "main": "src/main/main.cjs",
+  "scripts": {
+    "build": "node tools/build-renderer.mjs",
+    "start": "npm run build && electron .",
+    "test": "node --test tests/*.test.*",
+    "test:desktop": "sh tools/heavy-run.sh npm run desktop:check",
+    "desktop:check": "npm run build && playwright test",
+    "preflight": "npm test && npm run test:desktop",
+    "package:mac": "sh tools/heavy-run.sh npm run mac:build",
+    "mac:build": "npm run build && node tools/package-mac.mjs"
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.1",
+    "@playwright/test": "1.65.2",
+    "electron": "45.6.1",
+    "esbuild": "0.28.2",
+    "prosemirror-commands": "1.7.2",
+    "prosemirror-history": "1.5.2",
+    "prosemirror-keymap": "1.2.3",
+    "prosemirror-model": "1.25.13",
+    "prosemirror-state": "1.4.4",
+    "prosemirror-view": "1.44.0"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}
