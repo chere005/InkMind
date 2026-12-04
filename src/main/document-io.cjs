@@ -3,17 +3,82 @@
 const { BrowserWindow, dialog, session, shell } = require('electron');
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { EXTENSION, atomicWrite, decodeNative, encodeNative, readDocumentFile, safeFilename } = require('./storage.cjs');
+const { EXTENSION, FOUNTAIN_EXTENSION, atomicWrite, decodeNative, readDocumentFile, safeFilename } = require('./storage.cjs');
 
 const FORMATS = Object.freeze({
-  scriptmind: 'ScriptMind Screenplay', fountain: 'Fountain Screenplay', fdx: 'Final Draft Screenplay', pdf: 'PDF Document',
+  scriptmind: 'ScriptMind Screenplay Pair', fountain: 'Fountain Screenplay', fdx: 'Final Draft Screenplay', pdf: 'PDF Document',
 });
 const PRINT_URL = 'scriptmind://print/document.html';
 const PRINT_CSP = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
-function isWithin(file, directory) {
-  const relative = path.relative(directory, file);
-  return relative === '' || (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
+function companionPath(file, extension) {
+  return path.join(path.dirname(file), `${path.basename(file, path.extname(file))}${extension}`);
+}
+
+async function optionalText(file, regular = false) {
+  try {
+    if (regular && !(await fs.lstat(file)).isFile()) throw new Error('Choose a different export name. An item already uses this screenplay path.');
+    return (await readDocumentFile(file)).bytes;
+  } catch (error) {
+    if (error.code === 'ENOENT') return undefined;
+    throw error;
+  }
+}
+
+async function createSidecar(staged, destination) {
+  try {
+    await fs.link(staged, destination);
+  } catch (error) {
+    if (!['ENOTSUP', 'EOPNOTSUPP', 'EPERM', 'EXDEV'].includes(error.code)) throw error;
+    await fs.copyFile(staged, destination, fs.constants.COPYFILE_EXCL);
+  }
+}
+
+async function exportPair(file, document, codec) {
+  const sidecar = companionPath(file, EXTENSION);
+  const previous = await optionalText(sidecar, true);
+  if (previous !== undefined) {
+    const source = await optionalText(file, true);
+    const sameDocument = codec.inspectPairMetadata(previous)?.id === document.id;
+    if (!sameDocument && (source === undefined || !codec.pairMetadataMatches(source, previous))) {
+      throw new Error('Choose a different export name. An unrelated .scriptmind file already uses this name.');
+    }
+  }
+
+  const { fountain, metadata } = codec.encodePair(document);
+  const staging = await fs.mkdtemp(path.join(path.dirname(file), '.scriptmind-export-'));
+  const stagedFountain = path.join(staging, path.basename(file));
+  const stagedMetadata = path.join(staging, 'new-metadata.scriptmind');
+  const backedUpMetadata = path.join(staging, 'previous-metadata.scriptmind');
+  let retainStaging = false;
+  try {
+    await atomicWrite(stagedFountain, fountain);
+    await atomicWrite(stagedMetadata, metadata);
+    if (previous !== undefined) {
+      await atomicWrite(backedUpMetadata, previous);
+      if (await optionalText(sidecar, true) !== previous) throw new Error('The .scriptmind file changed during export.');
+      await fs.rename(stagedMetadata, sidecar);
+    } else {
+      await createSidecar(stagedMetadata, sidecar);
+    }
+
+    try {
+      // Replacing the Fountain source is the final commit. A stale sidecar can never override its text.
+      await fs.rename(stagedFountain, file);
+    } catch (error) {
+      try {
+        if (await optionalText(sidecar, true) !== metadata) throw new Error('The .scriptmind file changed during export.');
+        if (previous === undefined) await fs.unlink(sidecar);
+        else await fs.rename(backedUpMetadata, sidecar);
+      } catch {
+        retainStaging = true;
+        throw new Error(`The export could not be completed. Recovery files are available in ${staging}.`, { cause: error });
+      }
+      throw error;
+    }
+  } finally {
+    if (!retainStaging) await fs.rm(staging, { recursive: true, force: true }).catch(() => {});
+  }
 }
 
 function createDocumentIO({ getWindow, library, core, documentsPath, testing }) {
@@ -29,7 +94,8 @@ function createDocumentIO({ getWindow, library, core, documentsPath, testing }) 
   }
 
   async function destination(title, format) {
-    const fileName = `${safeFilename(title)}.${format}`;
+    const extension = format === 'scriptmind' ? FOUNTAIN_EXTENSION.slice(1) : format;
+    const fileName = `${safeFilename(title)}.${extension}`;
     if (testing) {
       const directory = process.env.SCRIPT_MIND_TEST_EXPORT_DIR;
       if (!directory) return null;
@@ -39,21 +105,26 @@ function createDocumentIO({ getWindow, library, core, documentsPath, testing }) 
     const result = await dialog.showSaveDialog(getWindow(), {
       title: `Export ${FORMATS[format]}`,
       defaultPath: path.join(documentsPath, fileName),
-      filters: [{ name: FORMATS[format], extensions: [format] }],
+      filters: [{ name: FORMATS[format], extensions: [extension] }],
       properties: ['createDirectory', 'showOverwriteConfirmation'],
     });
     const file = result.filePath;
     if (result.canceled || !file) return null;
-    return file.toLowerCase().endsWith(`.${format}`) ? file : `${file}.${format}`;
+    return file.toLowerCase().endsWith(`.${extension}`) ? file : `${file}.${extension}`;
   }
 
   async function checkDestination(file) {
     await library.ensureLibrary();
-    const directory = await fs.realpath(path.dirname(file));
-    for (const reserved of library.reservedDirectories) {
-      if (isWithin(directory, await fs.realpath(reserved))) {
+    const reserved = await Promise.all(library.reservedDirectories.map(directory => fs.stat(directory, { bigint: true })));
+    let directory = await fs.realpath(path.dirname(file));
+    while (true) {
+      const entry = await fs.stat(directory, { bigint: true });
+      if (reserved.some(item => item.dev === entry.dev && item.ino === entry.ino)) {
         throw new Error('Choose an export location outside the ScriptMind library folders.');
       }
+      const parent = path.dirname(directory);
+      if (parent === directory) return;
+      directory = parent;
     }
   }
 
@@ -72,12 +143,30 @@ function createDocumentIO({ getWindow, library, core, documentsPath, testing }) 
     }
     if (!file) return null;
     const extension = path.extname(file).toLowerCase();
-    if (![EXTENSION, '.fountain', '.txt'].includes(extension)) throw new Error('Choose a ScriptMind, Fountain, or plain text screenplay.');
+    if (![EXTENSION, FOUNTAIN_EXTENSION, '.txt'].includes(extension)) throw new Error('Choose a ScriptMind, Fountain, or plain text screenplay.');
     const { bytes } = await readDocumentFile(file);
-    if (extension === EXTENSION) {
-      return { ...decodeNative(bytes, core.normalizeDocument), id: core.createDocument().id };
+    const fallbackTitle = path.basename(file, path.extname(file));
+    if (extension === '.txt') return core.importFountain(bytes, fallbackTitle);
+
+    const codec = await import('../core/fountain-pair.mjs');
+    const id = core.createDocument().id;
+    if (extension === FOUNTAIN_EXTENSION) {
+      const metadata = await optionalText(companionPath(file, EXTENSION)).catch(() => undefined);
+      return codec.decodePair(bytes, metadata, { id, fallbackTitle });
     }
-    return core.importFountain(bytes.replace(/^\uFEFF/, ''), path.basename(file, path.extname(file)));
+
+    let legacyError;
+    if (!codec.isPairMetadata(bytes)) {
+      try {
+        return { ...decodeNative(bytes, core.normalizeDocument), id };
+      } catch (error) {
+        legacyError = error;
+      }
+    }
+    const fountain = await optionalText(companionPath(file, FOUNTAIN_EXTENSION));
+    if (fountain !== undefined) return codec.decodePair(fountain, bytes, { id, fallbackTitle });
+    if (legacyError) throw legacyError;
+    throw new Error(`ScriptMind could not find ${fallbackTitle}${FOUNTAIN_EXTENSION}. Keep it beside its .scriptmind companion, or import the Fountain file.`);
   }
 
   async function writeExport(file, bytes) {
@@ -93,8 +182,12 @@ function createDocumentIO({ getWindow, library, core, documentsPath, testing }) 
       const file = await destination(document.title, format);
       if (!file) return { canceled: true };
       await checkDestination(file);
-      const generate = { scriptmind: encodeNative, fountain: core.exportFountain, fdx: core.exportFDX }[format];
-      return writeExport(file, generate(document));
+      if (format === 'fdx') return writeExport(file, core.exportFDX(document));
+      const codec = await import('../core/fountain-pair.mjs');
+      if (format === 'fountain') return writeExport(file, codec.encodePair(document).fountain);
+      await exportPair(file, document, codec);
+      latestExport = file;
+      return { canceled: false, path: file };
     });
   }
 

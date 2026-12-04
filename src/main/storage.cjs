@@ -1,14 +1,17 @@
 'use strict';
 
-const { randomUUID } = require('node:crypto');
+const { createHash, randomUUID } = require('node:crypto');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 
 const EXTENSION = '.scriptmind';
+const FOUNTAIN_EXTENSION = '.fountain';
+const METADATA_FORMAT = 'scriptmind-metadata';
 const MAX_DOCUMENT_BYTES = 32 * 1024 * 1024;
 const DOCUMENT_ID = /^[A-Za-z0-9_-]{1,128}$/;
 
 class InvalidDocumentError extends Error {}
+class NewerDocumentError extends Error {}
 
 function validId(id) {
   if (typeof id !== 'string' || !DOCUMENT_ID.test(id)) throw new TypeError('Invalid screenplay ID.');
@@ -90,7 +93,7 @@ function decodeNative(bytes, normalizeDocument, expectedId) {
     throw new InvalidDocumentError('ScriptMind could not read this screenplay file.');
   }
   if (Number.isInteger(value?.version) && value.version > 1) {
-    throw new Error('This screenplay needs a newer version of ScriptMind.');
+    throw new NewerDocumentError('This screenplay needs a newer version of ScriptMind.');
   }
   try {
     const document = normalizeDocument(value);
@@ -101,25 +104,70 @@ function decodeNative(bytes, normalizeDocument, expectedId) {
   }
 }
 
-function encodeNative(document) {
-  const bytes = `${JSON.stringify(document, null, 2)}\n`;
-  if (Buffer.byteLength(bytes) > MAX_DOCUMENT_BYTES) throw new Error('This screenplay is larger than 32 MB.');
-  return bytes;
-}
-
 function summary(document, modifiedAt, recovered = false) {
   const { id, title, author } = document;
   return { id, title, author, modifiedAt, ...(recovered && { recovered: true }) };
 }
 
-function createStore(root, normalizeDocument) {
+function companionKind(file) {
+  if (!file) return null;
+  let value;
+  try {
+    value = JSON.parse(file.bytes.replace(/^\uFEFF/, ''));
+  } catch {
+    return 'unreadable';
+  }
+  if (Number.isInteger(value?.version) && value.version > 1) {
+    throw new NewerDocumentError('This screenplay needs a newer version of ScriptMind.');
+  }
+  if (value?.format === METADATA_FORMAT) return 'metadata';
+  return value?.version === 1 && Array.isArray(value.blocks) ? 'legacy' : 'unreadable';
+}
+
+async function readOptional(file) {
+  try {
+    return await readDocumentFile(file);
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    return null;
+  }
+}
+
+async function removeOptional(file) {
+  try {
+    await fs.unlink(file);
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+}
+
+async function readPair(stem) {
+  const [fountain, companion] = await Promise.all([
+    readOptional(stem + FOUNTAIN_EXTENSION), readOptional(stem + EXTENSION),
+  ]);
+  return { fountain, companion };
+}
+
+function sourceRevision({ fountain, companion }) {
+  const source = fountain ?? companion;
+  return source && createHash('sha256').update(source.bytes).digest('hex');
+}
+
+function assertPairSize({ fountain, metadata }) {
+  if ([fountain, metadata].some(bytes => Buffer.byteLength(bytes) > MAX_DOCUMENT_BYTES)) {
+    throw new Error('This screenplay is larger than 32 MB.');
+  }
+}
+
+function createStore(root, { normalizeDocument, encodePair, decodePair, pairMetadataMatches }) {
   const scripts = path.join(root, 'Screenplays');
   const recovery = path.join(root, 'Recovery');
   const recentlyDeleted = path.join(root, 'Recently Deleted');
-  const primaryPath = id => path.join(scripts, `${validId(id)}${EXTENSION}`);
-  const recoveryPath = id => path.join(recovery, `${validId(id)}${EXTENSION}`);
+  const primaryStem = id => path.join(scripts, validId(id));
+  const recoveryStem = id => path.join(recovery, validId(id));
   const damagedPath = id => path.join(recovery, `${id}.damaged-${randomUUID()}${EXTENSION}`);
   const removedIds = new Set();
+  const sourceRevisions = new Map();
   let queue = Promise.resolve();
   let init;
 
@@ -138,37 +186,115 @@ function createStore(root, normalizeDocument) {
     return result;
   }
 
-  async function readActive(id) {
-    const active = await readDocumentFile(primaryPath(id));
+  async function decodeVersion(id, files, allowRecoveryMetadata = false) {
+    const { fountain, companion } = files;
+    const kind = companionKind(companion);
+    if (!fountain && (!companion || kind === 'metadata')) {
+      throw Object.assign(new Error('This screenplay is missing from the library.'), { code: 'ENOENT' });
+    }
+    if (!fountain || kind === 'legacy') {
+      let document;
+      try {
+        document = decodeNative(companion.bytes, normalizeDocument, id);
+      } catch (error) {
+        if (!fountain || !(error instanceof InvalidDocumentError)) throw error;
+      }
+      // If a migration stopped after publishing Fountain, the original JSON still supplies its IDs.
+      if (document && (!fountain || encodePair(document).fountain === fountain.bytes)) {
+        return { document, modifiedAt: fountain?.modifiedAt ?? companion.modifiedAt, legacy: true, files };
+      }
+    }
+
+    let metadata = companion?.bytes;
+    if (allowRecoveryMetadata && !pairMetadataMatches(fountain.bytes, metadata)) {
+      const backup = await readOptional(recoveryStem(id) + EXTENSION).catch(() => null);
+      if (pairMetadataMatches(fountain.bytes, backup?.bytes)) metadata = backup.bytes;
+    }
+    return { document: decodePair(fountain.bytes, metadata, { id }), modifiedAt: fountain.modifiedAt, metadata, files };
+  }
+
+  async function readActive(id, files) {
+    const active = files ?? await readPair(primaryStem(id));
     try {
-      return { document: decodeNative(active.bytes, normalizeDocument, id), modifiedAt: active.modifiedAt };
+      return await decodeVersion(id, active, true);
     } catch (error) {
       if (!(error instanceof InvalidDocumentError)) throw error;
-      let backup;
       try {
-        backup = await readDocumentFile(recoveryPath(id));
+        const backup = await decodeVersion(id, await readPair(recoveryStem(id)));
+        return { ...backup, recovered: true };
       } catch (backupError) {
         if (backupError.code === 'ENOENT') throw error;
         throw backupError;
       }
-      return { document: decodeNative(backup.bytes, normalizeDocument, id), modifiedAt: backup.modifiedAt, recovered: true };
     }
+  }
+
+  async function preserveLegacy(id, bytes) {
+    const archive = recoveryStem(id) + '.legacy' + EXTENSION;
+    if (!await readOptional(archive)) await atomicWrite(archive, bytes);
+  }
+
+  async function preservePrevious(id, files, active) {
+    const stem = recoveryStem(id);
+    if (companionKind(files.companion) === 'legacy') {
+      await preserveLegacy(id, files.companion.bytes);
+    }
+    if (files.fountain) {
+      const metadata = active?.metadata ?? files.companion?.bytes;
+      if (metadata !== undefined) await atomicWrite(stem + EXTENSION, metadata);
+      else await removeOptional(stem + EXTENSION);
+      await atomicWrite(stem + FOUNTAIN_EXTENSION, files.fountain.bytes);
+    } else if (files.companion && (!active || active.recovered)) {
+      await atomicWrite(damagedPath(id), files.companion.bytes);
+    }
+  }
+
+  async function saveDocument(document, files, active) {
+    const { id } = document;
+    const stem = primaryStem(id);
+    const pair = encodePair(document);
+    assertPairSize(pair);
+    if (files.fountain?.bytes === pair.fountain && files.companion?.bytes === pair.metadata) {
+      sourceRevisions.set(id, sourceRevision(files));
+      return summary(document, files.fountain.modifiedAt);
+    }
+    await preservePrevious(id, files, active);
+
+    // For an existing pair, publish the authoritative Fountain file last. Until then the
+    // previous version can use its matching Recovery metadata. Publish Fountain first when
+    // migrating so an interrupted write leaves the original standalone document intact.
+    try {
+      if (files.fountain) await atomicWrite(stem + EXTENSION, pair.metadata);
+      await atomicWrite(stem + FOUNTAIN_EXTENSION, pair.fountain);
+      if (!files.fountain) await atomicWrite(stem + EXTENSION, pair.metadata);
+    } catch (error) {
+      const written = await readOptional(stem + FOUNTAIN_EXTENSION).catch(() => null);
+      if (written?.bytes === pair.fountain) sourceRevisions.set(id, sourceRevision({ fountain: written }));
+      throw error;
+    }
+    sourceRevisions.set(id, sourceRevision({ fountain: { bytes: pair.fountain } }));
+    return summary(document, (await fs.stat(stem + FOUNTAIN_EXTENSION)).mtime.toISOString());
   }
 
   function list() {
     return serialize(async () => {
       const entries = await fs.readdir(scripts, { withFileTypes: true });
       const documents = [];
+      const ids = new Set();
       for (const entry of entries) {
-        if (!entry.isFile() || !entry.name.endsWith(EXTENSION)) continue;
-        const id = entry.name.slice(0, -EXTENSION.length);
-        if (!DOCUMENT_ID.test(id)) continue;
+        const extension = path.extname(entry.name);
+        if (!entry.isFile() || ![FOUNTAIN_EXTENSION, EXTENSION].includes(extension)) continue;
+        const id = entry.name.slice(0, -extension.length);
+        if (DOCUMENT_ID.test(id)) ids.add(id);
+      }
+      for (const id of ids) {
         try {
           const { document, modifiedAt, recovered } = await readActive(id);
           documents.push(summary(document, modifiedAt, recovered));
         } catch (error) {
           if (error.code === 'ENOENT') continue;
-          const info = await fs.stat(primaryPath(id)).catch(() => null);
+          const stem = primaryStem(id);
+          const info = await fs.stat(stem + FOUNTAIN_EXTENSION).catch(() => null) ?? await fs.stat(stem + EXTENSION).catch(() => null);
           if (info) documents.push({ id, title: 'Unreadable screenplay', author: '', modifiedAt: info.mtime.toISOString(), unreadable: true });
         }
       }
@@ -177,65 +303,75 @@ function createStore(root, normalizeDocument) {
   }
 
   function load(id) {
-    return serialize(async () => (await readActive(id)).document);
+    return serialize(async () => {
+      const files = await readPair(primaryStem(id));
+      const active = await readActive(id, files);
+      sourceRevisions.set(id, sourceRevision(files));
+      if (active.legacy && !active.recovered) await saveDocument(active.document, files, active);
+      return active.document;
+    });
   }
 
   function save(value) {
     return serialize(async () => {
       const document = normalizeDocument(value);
       if (removedIds.has(document.id)) throw new Error('This screenplay was moved to Recently Deleted.');
-      const file = primaryPath(document.id);
-      const content = encodeNative(document);
-      let previous;
+      const files = await readPair(primaryStem(document.id));
+      if (sourceRevisions.has(document.id) && sourceRevision(files) !== sourceRevisions.get(document.id)) {
+        throw new Error('The Fountain file changed outside ScriptMind. Export your current draft to keep these edits, then reopen the saved screenplay.');
+      }
+      let active;
       try {
-        previous = await readDocumentFile(file);
+        active = await readActive(document.id, files);
       } catch (error) {
-        if (error.code !== 'ENOENT') throw error;
+        if (error.code !== 'ENOENT' && !(error instanceof InvalidDocumentError)) throw error;
       }
-      if (previous?.bytes === content) return summary(document, previous.modifiedAt);
-      if (previous) {
-        let backup = recoveryPath(document.id);
-        try {
-          decodeNative(previous.bytes, normalizeDocument, document.id);
-        } catch (error) {
-          if (!(error instanceof InvalidDocumentError)) throw error;
-          backup = damagedPath(document.id);
-        }
-        await atomicWrite(backup, previous.bytes);
-      }
-      await atomicWrite(file, content);
-      return summary(document, (await fs.stat(file)).mtime.toISOString());
+      return saveDocument(document, files, active);
     });
   }
 
   function remove(id) {
     return serialize(async () => {
-      const file = primaryPath(id);
+      const stem = primaryStem(id);
+      const files = await readPair(stem);
       let active;
       try {
-        active = await readActive(id);
+        active = await readActive(id, files);
       } catch (error) {
         if (error.code === 'ENOENT') return { removed: false };
+        if (!(error instanceof InvalidDocumentError || error instanceof NewerDocumentError)) throw error;
       }
       const date = new Date().toISOString().slice(0, 10);
       const title = active?.document.title ?? 'Screenplay';
-      const destination = path.join(recentlyDeleted, `${safeFilename(title)} — ${date} — ${randomUUID()}${EXTENSION}`);
-      if (active?.recovered) {
-        // Keep a readable copy before moving the damaged source out of the active library.
+      const destination = path.join(recentlyDeleted, `${safeFilename(title)} — ${date} — ${randomUUID()}`);
+      const pair = active && (!files.fountain || active.legacy)
+        ? encodePair(active.document)
+        : { fountain: files.fountain?.bytes, metadata: active?.metadata ?? files.companion?.bytes };
+
+      let keepDeletedCopy = false;
+      try {
+        if (active?.recovered && files.companion) await atomicWrite(damagedPath(id), files.companion.bytes);
+        if (pair.metadata !== undefined) await atomicWrite(destination + EXTENSION, pair.metadata);
+        if (pair.fountain !== undefined) await atomicWrite(destination + FOUNTAIN_EXTENSION, pair.fountain);
+        await removeOptional(stem + EXTENSION);
         try {
-          await atomicWrite(destination, encodeNative(active.document));
-          await replaceFile(file, damagedPath(id));
+          await removeOptional(stem + FOUNTAIN_EXTENSION);
         } catch (error) {
-          await fs.unlink(destination).catch(() => {});
+          keepDeletedCopy = true;
+          if (files.companion) await atomicWrite(stem + EXTENSION, files.companion.bytes);
+          keepDeletedCopy = false;
           throw error;
         }
-      } else {
-        await replaceFile(file, destination);
+      } catch (error) {
+        if (!keepDeletedCopy) {
+          await Promise.allSettled([removeOptional(destination + EXTENSION), removeOptional(destination + FOUNTAIN_EXTENSION)]);
+        }
+        throw error;
       }
       removedIds.add(id);
+      sourceRevisions.delete(id);
       await syncDirectory(scripts);
-      await syncDirectory(active?.recovered ? recovery : recentlyDeleted);
-      return { removed: true, path: destination };
+      return { removed: true, path: destination + (pair.fountain === undefined ? EXTENSION : FOUNTAIN_EXTENSION) };
     });
   }
 
@@ -246,4 +382,4 @@ function createStore(root, normalizeDocument) {
   return { list, load, save, remove, ensureLibrary, reservedDirectories: [scripts, recovery, recentlyDeleted] };
 }
 
-module.exports = { EXTENSION, atomicWrite, createStore, decodeNative, encodeNative, readDocumentFile, safeFilename };
+module.exports = { EXTENSION, FOUNTAIN_EXTENSION, atomicWrite, createStore, decodeNative, readDocumentFile, safeFilename };

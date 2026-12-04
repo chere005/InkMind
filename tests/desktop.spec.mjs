@@ -48,6 +48,10 @@ async function makeScript(window, title) {
   await expect(window.getByRole('heading', { name: title })).toBeVisible();
 }
 
+async function setImportFixture(app, file) {
+  await app.evaluate((_electron, filename) => { process.env.SCRIPT_MIND_TEST_IMPORT = filename; }, file);
+}
+
 async function capture(window, name) {
   const directory = process.env.SCRIPT_MIND_REVIEW_DIR;
   if (!directory) return;
@@ -65,7 +69,7 @@ async function captureThemes(window, name) {
   await window.evaluate(value => { document.documentElement.dataset.theme = value; }, initial);
 }
 
-test('writing, keyboard formatting, search, and recovery after closing', async () => {
+test('writing, recovery after closing, and reloading an externally changed Fountain file', async () => {
   const root = await mkdtemp(join(tmpdir(), 'scriptmind-desktop-'));
   let app;
   try {
@@ -130,11 +134,60 @@ test('writing, keyboard formatting, search, and recovery after closing', async (
     await app.close();
     app = undefined;
 
-    const second = await start(root);
+    const screenplays = join(root, 'Library', 'Screenplays');
+    const files = await readdir(screenplays);
+    const fountains = await Promise.all(files.filter(file => file.endsWith('.fountain')).map(async file => ({
+      file,
+      text: await readFile(join(screenplays, file), 'utf8'),
+    })));
+    const draft = fountains.find(({ text }) => text.startsWith('Title: Last Train\n'));
+    expect(draft?.text).toContain('The station clock is still running.');
+    const sidecar = draft.file.replace(/\.fountain$/, '.scriptmind');
+    expect(await readFile(join(screenplays, sidecar), 'utf8')).not.toContain('The station clock is still running.');
+
+    const second = await start(root, { SCRIPT_MIND_TEST_EXPORT_DIR: join(root, 'Conflicted Export') });
     app = second.app;
+    const reopenedEditor = second.window.getByRole('textbox', { name: 'Screenplay editor' });
     await expect(second.window.getByRole('heading', { name: 'Last Train' })).toBeVisible();
-    await expect(second.window.getByRole('textbox', { name: 'Screenplay editor' })).toContainText('The station clock is still running.');
+    await expect(reopenedEditor).toContainText('The station clock is still running.');
     await expect(second.window.locator('html')).toHaveAttribute('data-theme', 'light');
+
+    const fountain = join(screenplays, draft.file);
+    const externalText = 'The platform clock has stopped.';
+    const externallyChanged = draft.text.replace('The station clock is still running.', externalText);
+    await writeFile(fountain, externallyChanged);
+    const unsavedText = 'A rider steps out of the shadows.';
+    await reopenedEditor.locator('[data-type="action"]').last().click();
+    await second.window.keyboard.press('End');
+    await second.window.keyboard.press('Enter');
+    await second.window.keyboard.insertText(unsavedText);
+    const reload = second.window.getByRole('button', { name: 'Reload saved screenplay', exact: true });
+    await expect(reload).toBeVisible();
+    expect(await readFile(fountain, 'utf8')).toBe(externallyChanged);
+
+    await reload.click();
+    const confirmation = second.window.getByRole('dialog', { name: 'Reload saved screenplay?' });
+    await expect(confirmation).toBeVisible();
+    await captureThemes(second.window, 'reload-screenplay');
+    await confirmation.getByRole('button', { name: 'Cancel' }).click();
+    await expect(reopenedEditor).toContainText(unsavedText);
+
+    await second.window.getByRole('button', { name: 'Export', exact: true }).click();
+    await second.window.getByRole('radio', { name: 'Fountain', exact: true }).check();
+    await second.window.getByRole('button', { name: 'Export file' }).click();
+    await expect(second.window.getByRole('dialog')).toBeHidden();
+    expect(await readFile(join(root, 'Conflicted Export', 'Last Train.fountain'), 'utf8')).toContain(unsavedText);
+
+    await reload.click();
+    await confirmation.getByRole('button', { name: 'Reload screenplay', exact: true }).click();
+    await expect(confirmation).toBeHidden();
+    await expect(reopenedEditor).toContainText(externalText);
+    await expect(reopenedEditor).not.toContainText(unsavedText);
+    await reopenedEditor.locator('[data-type="action"]').last().click();
+    await second.window.keyboard.press('End');
+    await second.window.keyboard.press('Enter');
+    await second.window.keyboard.insertText('The last train rolls in.');
+    await expect.poll(() => readFile(fountain, 'utf8')).toContain('The last train rolls in.');
   } finally {
     if (app) await app.close();
     await rm(root, { recursive: true, force: true });
@@ -142,8 +195,9 @@ test('writing, keyboard formatting, search, and recovery after closing', async (
 });
 
 test('scene builder, notes, timestamps, and portable exports', async () => {
-  await withApp(async (window, root) => {
+  await withApp(async (window, root, app) => {
     const editor = window.getByRole('textbox', { name: 'Screenplay editor' });
+    const noteText = 'Keep the lighthouse dark until the last shot.';
     await makeScript(window, 'Signal Fire');
     await window.getByRole('button', { name: 'Build a scene' }).click();
     await expect(window.getByRole('dialog', { name: 'Build a scene' })).toBeVisible();
@@ -154,7 +208,9 @@ test('scene builder, notes, timestamps, and portable exports', async () => {
     await captureThemes(window, 'scene-builder');
     await window.getByRole('button', { name: 'Insert scene', exact: true }).click();
     await expect(editor.locator('[data-type="scene"]')).toHaveText('EXT. LIGHTHOUSE – DUSK');
+    await expect(editor).toBeFocused();
     await window.keyboard.insertText('A bright orange light fills the horizon.');
+    await expect(editor.locator('[data-type="action"]')).toHaveText('A bright orange light fills the horizon.');
 
     await window.getByRole('button', { name: 'Timestamp', exact: true }).click();
     await window.getByRole('dialog').getByLabel('Timestamp').fill('00:04:12');
@@ -163,12 +219,14 @@ test('scene builder, notes, timestamps, and portable exports', async () => {
     await expect(editor.locator('[data-type="timestamp"]')).toHaveText('00:04:12');
 
     await window.locator('button[data-command="note"]').click();
-    await window.getByRole('textbox', { name: 'Writer’s note' }).fill('Keep the lighthouse dark until the last shot.');
+    await window.getByRole('textbox', { name: 'Writer’s note' }).fill(noteText);
     await captureThemes(window, 'note');
     await window.getByRole('button', { name: 'Insert note' }).click();
     await window.getByRole('tab', { name: /Notes/ }).click();
-    await window.getByRole('button', { name: 'Keep the lighthouse dark until the last shot.' }).click();
+    await window.getByRole('button', { name: noteText }).click();
     await expect(editor.locator('[data-type="note"]')).toHaveClass(/has-caret/);
+    const noteId = await editor.locator('[data-type="note"]').getAttribute('data-block-id');
+    expect(noteId).toBeTruthy();
     await window.getByRole('button', { name: 'Title page', exact: true }).click();
     await window.getByLabel('Screenplay title').fill('Signal Fire Revision');
     await captureThemes(window, 'title-page');
@@ -184,9 +242,8 @@ test('scene builder, notes, timestamps, and portable exports', async () => {
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
 
     for (const [label, extension, content] of [
-      ['Fountain', 'fountain', 'EXT. LIGHTHOUSE'],
+      ['Fountain', 'fountain', `[[${noteText}]]`],
       ['Final Draft', 'fdx', '<FinalDraft'],
-      ['ScriptMind', 'scriptmind', 'Keep the lighthouse dark'],
     ]) {
       await window.getByRole('button', { name: 'Export', exact: true }).click();
       await window.getByRole('radio', { name: label, exact: true }).check();
@@ -194,11 +251,42 @@ test('scene builder, notes, timestamps, and portable exports', async () => {
       await expect(window.getByRole('dialog')).toBeHidden();
       expect(await readFile(join(output, `Signal Fire Revision.${extension}`), 'utf8')).toContain(content);
     }
+
+    const fountain = join(output, 'Signal Fire Revision.fountain');
+    const metadata = join(output, 'Signal Fire Revision.scriptmind');
+    expect(await readdir(output)).not.toContain('Signal Fire Revision.scriptmind');
+    await rm(fountain);
+
+    await window.getByRole('button', { name: 'Export', exact: true }).click();
+    await window.getByRole('radio', { name: 'ScriptMind pair', exact: true }).check();
+    await captureThemes(window, 'export-scriptmind-pair');
+    await window.getByRole('button', { name: 'Export pair', exact: true }).click();
+    await expect(window.getByRole('dialog')).toBeHidden();
+    const source = await readFile(fountain, 'utf8');
+    expect(source).toContain('EXT. LIGHTHOUSE – DUSK');
+    expect(source).toContain('A bright orange light fills the horizon.');
+    expect(source).toMatch(/00:04:12\s*\[\[ScriptMind timestamp\]\]/);
+    expect(source).toContain(`[[${noteText}]]`);
+    const companion = await readFile(metadata, 'utf8');
+    expect(companion).not.toContain('A bright orange light fills the horizon.');
+    expect(companion).not.toContain(noteText);
+
+    await makeScript(window, 'Alternate Draft');
+    for (const file of [metadata, fountain]) {
+      await setImportFixture(app, file);
+      await window.getByRole('button', { name: 'Script library', exact: true }).click();
+      await window.getByRole('button', { name: 'Import', exact: true }).click();
+      await expect(window.getByRole('dialog')).toBeHidden();
+      await expect(window.getByRole('heading', { name: 'Signal Fire Revision' })).toBeVisible();
+      await expect(editor.locator('[data-type="timestamp"]')).toHaveText('00:04:12');
+      await expect(editor.locator('[data-type="note"]')).toHaveText(noteText);
+      await expect(editor.locator('[data-type="note"]')).toHaveAttribute('data-block-id', noteId);
+    }
   }, root => ({ SCRIPT_MIND_TEST_EXPORT_DIR: join(root, 'Exports') }));
 });
 
 test('import a long Fountain draft, navigate, and move a script to Recently Deleted', async () => {
-  await withApp(async (window, root) => {
+  await withApp(async (window, root, app) => {
     await window.getByRole('button', { name: 'Script library', exact: true }).click();
     await window.getByRole('button', { name: 'Import', exact: true }).click();
     await expect(window.getByRole('heading', { name: 'The Observatory Along the Northern Ridge' })).toBeVisible();
@@ -212,11 +300,19 @@ test('import a long Fountain draft, navigate, and move a script to Recently Dele
     await window.getByRole('button', { name: 'Script library', exact: true }).click();
     await captureThemes(window, 'library');
     await window.getByRole('button', { name: /Move The Observatory/ }).click();
+    await captureThemes(window, 'delete');
     await window.getByRole('button', { name: 'Move screenplay', exact: true }).click();
     await expect(window.getByRole('dialog', { name: 'Script library' })).toBeVisible();
     await expect(window.getByRole('button', { name: /The Observatory/ })).toHaveCount(0);
-    const recoverable = await readdir(join(root, 'Library', 'Recently Deleted'));
-    expect(recoverable).toHaveLength(1);
+    const deleted = join(root, 'Library', 'Recently Deleted');
+    const recoverable = await readdir(deleted);
+    const fountain = recoverable.find(file => file.endsWith('.fountain'));
+    expect(fountain).toBeDefined();
+    expect(recoverable.sort()).toEqual([fountain, fountain.replace(/\.fountain$/, '.scriptmind')].sort());
+    await setImportFixture(app, join(deleted, fountain));
+    await window.getByRole('button', { name: 'Import', exact: true }).click();
+    await expect(window.getByRole('heading', { name: 'The Observatory Along the Northern Ridge' })).toBeVisible();
+    await expect(window.getByRole('tab', { name: /Scenes 84/ })).toBeVisible();
   }, async root => {
     const fixture = join(root, 'observatory.fountain');
     const scenes = Array.from({ length: 84 }, (_, index) => [

@@ -24,6 +24,7 @@ let isSaved = false;
 let revision = 0;
 let savedRevision = 0;
 let saving;
+let saveConflict;
 let saveTimer;
 let derivedTimer;
 let toastTimer;
@@ -90,7 +91,11 @@ function messageFor(error) {
 }
 
 function saveStatus(state, label) {
-  get('save-status').dataset.state = state;
+  const button = get('save-status');
+  const conflict = state === 'conflict';
+  button.dataset.state = conflict ? 'error' : state;
+  button.dataset.command = conflict ? 'reload-saved' : 'save';
+  button.title = conflict ? 'Reload saved screenplay' : 'Save now';
   get('save-label').textContent = label;
 }
 
@@ -102,6 +107,7 @@ function updateDocumentTitle() {
 
 function changed() {
   revision++;
+  if (saveConflict) return;
   saveStatus('saving', 'Saving…');
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => { void flush(); }, 400);
@@ -111,6 +117,10 @@ async function flush(force = false) {
   clearTimeout(saveTimer);
   if (!current) return true;
   if (saving) return saving;
+  if (saveConflict) {
+    if (force) notify(saveConflict, true);
+    return false;
+  }
   if (savedRevision === revision && (isSaved || !force)) return true;
   saveStatus('saving', 'Saving…');
   saving = (async () => {
@@ -125,8 +135,11 @@ async function flush(force = false) {
       saveStatus('saved', 'Saved locally');
       return true;
     } catch (error) {
-      saveStatus('error', 'Save failed · Retry');
-      notify(messageFor(error), true);
+      const message = messageFor(error);
+      saveConflict = message.startsWith('The Fountain file changed outside ScriptMind.') ? message : undefined;
+      if (saveConflict) saveStatus('conflict', 'Reload saved screenplay');
+      else saveStatus('error', 'Save failed · Retry');
+      notify(message, true);
       return false;
     } finally {
       saving = undefined;
@@ -142,6 +155,7 @@ function activate(documentData, saved, focus = false) {
   revision = 0;
   savedRevision = 0;
   isSaved = saved;
+  saveConflict = undefined;
   outlineKey = undefined;
   closeFind(false);
   if (editor) editor.setBlocks(current.blocks);
@@ -286,13 +300,18 @@ function closeDialog(focusWriting = false) {
   if (!dialog.open) return;
   focusAfterDialog = focusWriting;
   dialog.close();
+  restoreDialogFocus();
 }
 
-dialog.addEventListener('close', () => {
-  if (dialog.open) return;
+function restoreDialogFocus() {
+  if (dialog.open || !dialogSource) return;
+  const source = dialogSource;
+  dialogSource = undefined;
   if (focusAfterDialog) editor?.focus();
-  else if (dialogSource?.isConnected) dialogSource.focus();
-});
+  else if (source.isConnected) source.focus();
+}
+
+dialog.addEventListener('close', restoreDialogFocus);
 dialog.addEventListener('cancel', event => {
   if (exclusiveBusy) event.preventDefault();
 });
@@ -401,7 +420,7 @@ async function showLibrary() {
   const token = openDialog('Script library', `
     <div class="library-actions">
       <button type="button" class="primary-button" data-command="new"><span data-icon="plus"></span>New screenplay</button>
-      <button type="button" class="subtle-button" data-command="open"><span data-icon="folder"></span>Import</button>
+      <button type="button" class="subtle-button" data-command="open" title="Import a Fountain, ScriptMind, or plain text file"><span data-icon="folder"></span>Import</button>
       <button type="button" class="icon-button" data-command="reveal-library" aria-label="Open library folder" title="Open library folder" data-icon="download"></button>
     </div>
     <input class="library-search" type="search" aria-label="Search script library" placeholder="Search screenplays" autofocus>
@@ -455,13 +474,32 @@ async function switchTo(row) {
   }
 }
 
+function showReloadSaved() {
+  if (!saveConflict) return;
+  openDialog('Reload saved screenplay?', `
+    <form>
+      <p class="dialog-hint">Reloading opens the current Fountain file and discards your unsaved edits. To keep those edits, cancel and export a copy.</p>${formStatus}
+      <div class="dialog-actions"><button type="button" class="subtle-button" data-command="dialog-close" autofocus>Cancel</button><button type="submit" class="primary-button">Reload screenplay</button></div>
+    </form>`);
+  formHandler(async () => {
+    const reloaded = await inExclusive(async () => {
+      activate(await api.loadDocument(current.id), true);
+      return true;
+    });
+    if (reloaded) {
+      closeDialog(true);
+      notify('Reloaded saved screenplay');
+    }
+  });
+}
+
 function showRemove(row) {
   openDialog('Move screenplay to Recently Deleted?', `
     <form>
       <p class="dialog-hint" id="remove-confirmation"></p>${formStatus}
       <div class="dialog-actions"><button type="button" class="subtle-button" data-command="library" autofocus>Cancel</button><button type="submit" class="primary-button">Move screenplay</button></div>
     </form>`);
-  get('remove-confirmation').textContent = `“${row.title}” can be imported again from the library’s Recently Deleted folder.`;
+  get('remove-confirmation').textContent = `To recover “${row.title}”, import its Fountain file from the library’s Recently Deleted folder.`;
   formHandler(async () => {
     const removed = await inExclusive(async () => {
       if (!await flush()) return false;
@@ -549,7 +587,7 @@ function showExport() {
         <label class="export-choice"><input type="radio" name="format" value="pdf" checked autofocus> PDF</label>
         <label class="export-choice"><input type="radio" name="format" value="fountain"> Fountain</label>
         <label class="export-choice"><input type="radio" name="format" value="fdx"> Final Draft</label>
-        <label class="export-choice"><input type="radio" name="format" value="scriptmind"> ScriptMind</label>
+        <label class="export-choice"><input type="radio" name="format" value="scriptmind"> ScriptMind pair</label>
       </div>
       <div class="export-options">
         <label><input name="cover" type="checkbox" checked> Include title page</label>
@@ -557,13 +595,13 @@ function showExport() {
         <label><input name="notes" type="checkbox"> Include writer’s notes</label>
       </div>
       <p class="dialog-hint" id="export-description">US Letter screenplay PDF.</p>${formStatus}
-      <div class="dialog-actions">${cancelButton}<button type="submit" class="primary-button">Export file</button></div>
+      <div class="dialog-actions">${cancelButton}<button type="submit" class="primary-button" id="export-submit">Export file</button></div>
     </form>`);
   const descriptions = {
     pdf: 'US Letter screenplay PDF.',
-    fountain: 'Plain-text screenplay using Fountain syntax.',
+    fountain: 'Standalone plain-text screenplay with writer’s notes.',
     fdx: 'Editable screenplay for Final Draft and compatible apps.',
-    scriptmind: 'A complete copy of this ScriptMind screenplay.',
+    scriptmind: 'A Fountain screenplay and its ScriptMind metadata file. Keep the files together.',
   };
   const form = formHandler(async (data, formElement) => {
     const format = String(data.get('format'));
@@ -577,12 +615,13 @@ function showExport() {
     if (token !== dialogVersion || !dialog.open) return;
     if (result.canceled) { status.textContent = ''; return; }
     closeDialog();
-    notify(`Exported ${{ pdf: 'PDF', fountain: 'Fountain', fdx: 'Final Draft', scriptmind: 'ScriptMind file' }[format]}`, false, result.path);
+    notify(`Exported ${{ pdf: 'PDF', fountain: 'Fountain', fdx: 'Final Draft', scriptmind: 'ScriptMind pair' }[format]}`, false, result.path);
   });
   form.addEventListener('change', () => {
     const format = new FormData(form).get('format');
     form.querySelector('.export-options').hidden = format !== 'pdf';
     get('export-description').textContent = descriptions[format];
+    get('export-submit').textContent = format === 'scriptmind' ? 'Export pair' : 'Export file';
   });
 }
 
@@ -649,6 +688,7 @@ const commands = {
   new: () => showTitle(true),
   open: importScript,
   save: () => flush(true),
+  'reload-saved': showReloadSaved,
   title: () => showTitle(),
   scene: showScene,
   timestamp: () => showInsert('timestamp'),
@@ -684,7 +724,7 @@ const commands = {
 
 const commandsWithoutDocument = new Set(['library', 'new', 'open', 'shortcuts', 'theme', 'outline', 'inspector', 'dialog-close', 'reveal-library']);
 function perform(command) {
-  if (exclusiveBusy && ['dialog-close', 'library', 'new', 'open', 'export', 'shortcuts'].includes(command)) return;
+  if (exclusiveBusy && ['dialog-close', 'library', 'new', 'open', 'export', 'shortcuts', 'reload-saved'].includes(command)) return;
   if (Object.hasOwn(commands, command) && (editor || commandsWithoutDocument.has(command))) run(commands[command]);
 }
 

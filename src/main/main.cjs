@@ -169,9 +169,10 @@ function openWindow() {
 
 async function start() {
   const core = await import('../core/screenplay.mjs');
+  const pair = await import('../core/fountain-pair.mjs');
   if (HIDDEN && MAC) app.dock.hide();
   const documentsPath = app.getPath('documents');
-  const library = createStore(TEST_ROOT ? path.join(TEST_ROOT, 'Library') : path.join(documentsPath, 'ScriptMind'), core.normalizeDocument);
+  const library = createStore(TEST_ROOT ? path.join(TEST_ROOT, 'Library') : path.join(documentsPath, 'ScriptMind'), { ...core, ...pair });
   const io = createDocumentIO({ getWindow: () => mainWindow, library, core, documentsPath, testing: Boolean(TEST_ROOT) });
   const handlers = {
     list: library.list, load: library.load, save: library.save, remove: library.remove,

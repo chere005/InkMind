@@ -103,7 +103,7 @@ export function inferBlockType(text, previousType) {
   return 'action';
 }
 
-const METADATA_KEY = /^(title|credit|authors?|source|notes|draft date|date|contact|copyright|revision):\s*(.*)$/i;
+const METADATA_KEY = /^(title|credit|authors?|source|notes|draft date|date|contact|copyright|revision):\s*([^\n]*)$/i;
 const INLINE_MARKER = /^ScriptMind (shot|timestamp|parenthetical|dialogue)$/;
 
 function fountainMetadata(lines, fallbackTitle) {
@@ -199,6 +199,14 @@ function fountainElement(line, context, separated, hasNext, marker) {
   return { type: 'action', text: line };
 }
 
+function restoreLiteralFountainText({ type, text }) {
+  const escapes = type === 'dialogue'
+    ? /\\(\\|\[(?=\[))|(?<=\/)\\(\*)|^([ \t]*)\\([!@(])/g
+    : /\\(\\|\[(?=\[))|(?<=\/)\\(\*)/g;
+  return text.replace(escapes, (_match, literal, asterisk, indentation, speech) =>
+    literal || asterisk || `${indentation}${speech}`);
+}
+
 export function importFountain(source, fallbackTitle = DEFAULT_TITLE) {
   const input = lineEndings(source).replace(/^\uFEFF/, '');
   const lines = input.split('\n');
@@ -215,6 +223,7 @@ export function importFountain(source, fallbackTitle = DEFAULT_TITLE) {
     if (text.trim() || manualBreak) {
       const nextLine = rows[index + 1]?.text.trim();
       const element = fountainElement(text, context, separated, Boolean(nextLine), marker);
+      element.text = restoreLiteralFountainText(element);
       const previous = blocks.at(-1);
       if (!separated && previous?.type === element.type && (element.type === 'action' || element.type === 'dialogue')) {
         previous.text += `\n${manualBreak ? '' : element.text}`;

@@ -8,11 +8,20 @@ Open a screenplay from the project name in the title bar. A first-run sample sho
 
 - Select an element type in the right panel or the toolbar. Within the editor, Tab and Shift-Tab cycle types. Option-1 through Option-9 and Option-0 select them directly.
 - Enter advances to the next element. A character cue or parenthetical leads into dialogue. Shift-Enter inserts a line break inside the current element.
-- Build a scene from a setting, location, and time of day. The insert panel also adds timestamps and private drafting notes. Edit the title and byline by clicking the paper heading.
+- Build a scene from a setting, location, and time of day. The insert panel also adds timestamps and writer’s notes. Edit the title and byline by clicking the paper heading.
 - Use Command-F to find text and Command-Shift-F to enter focus mode. Escape closes search or leaves focus mode.
-- Export PDF, Fountain, Final Draft FDX, or a native ScriptMind copy. PDF can include a separate title page, scene numbers, and notes. Import native ScriptMind, Fountain, and plain text.
 
-Drafts save into Documents/ScriptMind. The library keeps the previous saved version for recovery and puts deleted drafts in Recently Deleted inside the same folder. Import a file from that folder to recover it as a new draft. The footer shows when a save has finished and lets you retry it. Workspace preferences live in Application Support.
+## Files and sharing
+
+Drafts autosave in `~/Documents/ScriptMind/Screenplays`. Each draft has a plain-text `.fountain` file containing the screenplay and its Fountain notes. The matching `.scriptmind` file contains editor metadata such as element IDs and formatting details. The footer shows when a save has finished and lets you retry it. Workspace preferences live in Application Support.
+
+When an open Fountain file changes in another editor, ScriptMind pauses autosave and offers **Reload saved screenplay**. Export a copy first to keep any unsaved edits you made in ScriptMind.
+
+Choose **Fountain** to export a standalone screenplay or **ScriptMind pair** to export both files together. Keep the pair together and import either file for a complete copy in ScriptMind. You can also import standalone Fountain, plain text, and older single-file `.scriptmind` drafts. ScriptMind converts older library drafts to pairs when you open them and keeps a legacy copy for recovery.
+
+PDF and Final Draft FDX exports are available in the same dialog. PDF can include a title page, scene numbers, and writer’s notes.
+
+The library keeps the previous saved version in `~/Documents/ScriptMind/Recovery`. Deleted drafts move to `~/Documents/ScriptMind/Recently Deleted` with their files together. Import a deleted draft’s Fountain file to recover it as a new draft.
 
 Fountain exchange covers the screenplay elements available in the editor. Inline rich styling, dual dialogue layout, and manual page breaks do not have dedicated editing controls. Page counts in the editor are estimates.
 

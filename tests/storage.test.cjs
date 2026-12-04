@@ -5,78 +5,174 @@ const fs = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
-const { createStore, encodeNative, safeFilename } = require('../src/main/storage.cjs');
+const { createStore, safeFilename } = require('../src/main/storage.cjs');
 const { mkdtemp, readFile, readdir, rm, writeFile } = fs;
 
 async function fixture(t) {
   const root = await mkdtemp(path.join(tmpdir(), 'scriptmind-library-'));
   t.after(() => rm(root, { force: true, recursive: true }));
-  const { createDocument, createBlock, normalizeDocument } = await import('../src/core/screenplay.mjs');
-  const open = () => createStore(root, normalizeDocument);
-  const document = createDocument({ title: 'The Crossing', author: 'Scriptwriter', blocks: [createBlock('scene', 'EXT. PIER – NIGHT')] });
-  const active = path.join(root, 'Screenplays', `${document.id}.scriptmind`);
-  const backup = path.join(root, 'Recovery', `${document.id}.scriptmind`);
-  return { root, open, document, active, backup };
+  const core = await import('../src/core/screenplay.mjs');
+  const pair = await import('../src/core/fountain-pair.mjs');
+  const open = () => createStore(root, { ...core, ...pair });
+  const document = core.createDocument({
+    title: 'The Crossing', author: 'Scriptwriter',
+    blocks: [
+      core.createBlock('scene', 'EXT. PIER – NIGHT'),
+      core.createBlock('timestamp', '00:02:14'),
+      core.createBlock('shot', 'CLOSE ON THE LANTERN'),
+      core.createBlock('note', 'Let the lamp go out early.'),
+      core.createBlock('action'),
+    ],
+  });
+  const active = files(path.join(root, 'Screenplays'), document.id);
+  const backup = files(path.join(root, 'Recovery'), document.id);
+  return { root, open, document, active, backup, ...pair };
 }
 
-test('concurrent autosaves retain the latest screenplay and previous complete version', async t => {
-  const { open, document, active, backup } = await fixture(t);
+function files(directory, stem) {
+  return { fountain: path.join(directory, stem + '.fountain'), metadata: path.join(directory, stem + '.scriptmind') };
+}
+
+function changeTitle(document, title) {
+  return { ...document, title };
+}
+
+async function pairContents(paths) {
+  return {
+    fountain: await readFile(paths.fountain, 'utf8'),
+    metadata: await readFile(paths.metadata, 'utf8'),
+  };
+}
+
+test('serialized Fountain autosaves preserve metadata and the previous complete pair', async t => {
+  const { open, document, active, backup, encodePair } = await fixture(t);
   const library = open();
   assert.deepEqual(await library.list(), []);
-  const second = { ...document, title: 'The Second Crossing' };
-  const third = { ...document, title: 'The Last Crossing' };
+  const second = changeTitle(document, 'The Second Crossing');
+  const third = changeTitle(document, 'The Last Crossing');
   await Promise.all([library.save(document), library.save(second), library.save(third)]);
   const reopened = open();
   assert.deepEqual(await reopened.load(document.id), third);
-  assert.deepEqual(JSON.parse(await readFile(active, 'utf8')), third);
-  assert.deepEqual(JSON.parse(await readFile(backup, 'utf8')), second);
+  const { fountain, metadata } = await pairContents(active);
+  assert.match(fountain, /^Title: The Last Crossing/m);
+  assert.match(fountain, /Let the lamp go out early/);
+  assert.doesNotMatch(metadata, /The Last Crossing|PIER|LANTERN|lamp|00:02:14/);
+  assert.deepEqual(await pairContents(active), encodePair(third));
+  assert.deepEqual(await pairContents(backup), encodePair(second));
   const [item] = await reopened.list();
   assert.deepEqual(await reopened.save(third), item);
-  assert.deepEqual(await readdir(path.dirname(active)), [`${document.id}.scriptmind`]);
+  assert.deepEqual((await readdir(path.dirname(active.fountain))).sort(), [
+    path.basename(active.fountain), path.basename(active.metadata),
+  ]);
 });
 
-test('damaged active documents open from recovery and a subsequent save preserves the recovery copy', async t => {
-  const { open, document, active, backup } = await fixture(t);
+test('an interrupted pair save uses metadata from the same Fountain revision and can be retried', async t => {
+  const { open, document, active, backup, encodePair } = await fixture(t);
   const library = open();
   await library.save(document);
-  await library.save({ ...document, title: 'Latest draft' });
-  await writeFile(active, '{truncated');
-  assert.equal((await library.list())[0].recovered, true);
-  assert.deepEqual(await library.load(document.id), document);
-  const recovered = { ...document, title: 'Recovered draft' };
-  await library.save(recovered);
-  assert.deepEqual(await library.load(document.id), recovered);
-  assert.deepEqual(JSON.parse(await readFile(backup, 'utf8')), document);
-  assert.equal((await readdir(path.dirname(backup))).filter(name => name.includes('.damaged-')).length, 1);
+  const updated = changeTitle(document, 'Latest draft');
+  const rename = fs.rename;
+  const failure = t.mock.method(fs, 'rename', async (source, destination) => {
+    if (destination === active.fountain) throw new Error('Fountain file is temporarily locked.');
+    return rename(source, destination);
+  });
+  await assert.rejects(library.save(updated), /temporarily locked/);
+  const partial = await pairContents(active);
+  assert.equal(partial.fountain, encodePair(document).fountain);
+  assert.equal(partial.metadata, encodePair(updated).metadata);
+  assert.deepEqual(await open().load(document.id), document);
+
+  failure.mock.restore();
+  await library.save(updated);
+  assert.deepEqual(await open().load(document.id), updated);
+  assert.deepEqual(await pairContents(backup), encodePair(document));
 });
 
-test('unreadable and newer files stay discoverable and newer files cannot be overwritten', async t => {
+test('legacy library projects migrate on open and retain their original JSON in Recovery', async t => {
+  const { open, document, active, backup, encodePair } = await fixture(t);
+  const library = open();
+  await library.ensureLibrary();
+  const original = JSON.stringify(document);
+  await writeFile(active.metadata, original);
+
+  assert.equal((await library.list())[0].title, document.title);
+  await assert.rejects(readFile(active.fountain), { code: 'ENOENT' });
+  assert.equal(await readFile(active.metadata, 'utf8'), original);
+
+  assert.deepEqual(await library.load(document.id), document);
+  assert.deepEqual(await pairContents(active), encodePair(document));
+  const archive = backup.metadata.replace(/\.scriptmind$/, '.legacy.scriptmind');
+  assert.equal(await readFile(archive, 'utf8'), original);
+  assert.deepEqual(await open().load(document.id), document);
+});
+
+test('legacy migration can resume after Fountain is written and metadata replacement fails', async t => {
+  const { open, document, active, encodePair } = await fixture(t);
+  const library = open();
+  await library.ensureLibrary();
+  const original = JSON.stringify(document);
+  await writeFile(active.metadata, original);
+  const rename = fs.rename;
+  const failure = t.mock.method(fs, 'rename', async (source, destination) => {
+    if (destination === active.metadata) throw new Error('Metadata is temporarily locked.');
+    return rename(source, destination);
+  });
+  await assert.rejects(library.load(document.id), /temporarily locked/);
+  assert.equal(await readFile(active.fountain, 'utf8'), encodePair(document).fountain);
+  assert.equal(await readFile(active.metadata, 'utf8'), original);
+  failure.mock.restore();
+  assert.deepEqual(await open().load(document.id), document);
+  assert.deepEqual(await pairContents(active), encodePair(document));
+});
+
+test('external Fountain edits stay authoritative even with stale or missing companions', async t => {
   const { open, document, active } = await fixture(t);
   const library = open();
   await library.save(document);
-  const future = encodeNative({ ...document, version: 100 });
-  await writeFile(active, future);
+  const oldSource = await readFile(active.fountain, 'utf8');
+  const newSource = oldSource.replace('The Crossing', 'Edited in a text editor');
+  await writeFile(active.fountain, newSource);
+  await assert.rejects(library.save(changeTitle(document, 'Unsaved edits')), /changed outside ScriptMind/);
+  assert.equal(await readFile(active.fountain, 'utf8'), newSource);
+
+  const reopened = await library.load(document.id);
+  assert.equal(reopened.title, 'Edited in a text editor');
+  assert.equal(reopened.id, document.id);
+  assert.ok(reopened.blocks.some(block => block.type === 'note' && block.text === 'Let the lamp go out early.'));
+  assert.ok(reopened.blocks.some(block => block.type === 'timestamp' && block.text === '00:02:14'));
+  assert.ok(reopened.blocks.some(block => block.type === 'shot' && block.text === 'CLOSE ON THE LANTERN'));
+  await fs.unlink(active.metadata);
+  const standalone = await open().load(document.id);
+  assert.equal(standalone.title, reopened.title);
+  assert.ok(standalone.blocks.some(block => block.type === 'shot'));
+
+  await writeFile(active.metadata, '{damaged');
+  assert.equal((await open().load(document.id)).title, reopened.title);
+});
+
+test('newer companion data stays discoverable and is protected from rewriting', async t => {
+  const { open, document, active } = await fixture(t);
+  const library = open();
+  await library.save(document);
+  const future = JSON.stringify({ format: 'scriptmind-metadata', version: 100 });
+  await writeFile(active.metadata, future);
   assert.equal((await library.list())[0].unreadable, true);
   await assert.rejects(library.load(document.id), /needs a newer version/);
   await assert.rejects(library.save(document), /needs a newer version/);
-  assert.equal(await readFile(active, 'utf8'), future);
-  await writeFile(active, 'broken file');
-  assert.equal((await library.list())[0].unreadable, true);
-  await assert.rejects(library.load(document.id), /could not read/);
-  await library.save(document);
-  assert.deepEqual(await library.load(document.id), document);
+  assert.equal(await readFile(active.metadata, 'utf8'), future);
 });
 
-test('removed screenplays leave a recoverable native copy without reappearing after relaunch', async t => {
-  const { open, document } = await fixture(t);
+test('deleted screenplays leave a readable pair and remain out of the library', async t => {
+  const { open, document, encodePair } = await fixture(t);
   const library = open();
   await library.save(document);
-  const current = { ...document, title: 'A / B: Night' };
+  const current = changeTitle(document, 'A / B: Night');
   await library.save(current);
   const result = await library.remove(document.id);
   assert.equal(result.removed, true);
   assert.equal(path.basename(path.dirname(result.path)), 'Recently Deleted');
-  assert.deepEqual(JSON.parse(await readFile(result.path, 'utf8')), current);
+  assert.equal(path.extname(result.path), '.fountain');
+  assert.deepEqual(await pairContents({ fountain: result.path, metadata: result.path.replace(/\.fountain$/, '.scriptmind') }), encodePair(current));
   await assert.rejects(library.save(document), /moved to Recently Deleted/);
   const reopened = open();
   assert.deepEqual(await reopened.list(), []);
@@ -84,31 +180,37 @@ test('removed screenplays leave a recoverable native copy without reappearing af
   assert.deepEqual(await reopened.remove(document.id), { removed: false });
 });
 
-test('removing a damaged screenplay leaves the readable recovery version in Recently Deleted', async t => {
-  const { root, open, document, active, backup } = await fixture(t);
+test('a failed delete restores the active companion and leaves no staged pair', async t => {
+  const { root, open, document, active, encodePair } = await fixture(t);
   const library = open();
   await library.save(document);
-  await library.save({ ...document, title: 'Latest draft' });
-  await writeFile(active, '{truncated');
-
-  const rename = fs.rename;
-  const failDamagedMove = t.mock.method(fs, 'rename', async (source, destination) => {
-    if (source === active) throw new Error('The active screenplay is temporarily locked.');
-    return rename(source, destination);
+  const unlink = fs.unlink;
+  t.mock.method(fs, 'unlink', async target => {
+    if (target === active.fountain) throw new Error('The active screenplay is temporarily locked.');
+    return unlink(target);
   });
   await assert.rejects(library.remove(document.id), /temporarily locked/);
-  assert.deepEqual(await library.load(document.id), document);
+  assert.deepEqual(await pairContents(active), encodePair(document));
   assert.deepEqual(await readdir(path.join(root, 'Recently Deleted')), []);
-  failDamagedMove.mock.restore();
+});
+
+test('deleting corrupt legacy JSON preserves the readable pair and the damaged source', async t => {
+  const { root, open, document, active, backup, encodePair } = await fixture(t);
+  const library = open();
+  await library.ensureLibrary();
+  await writeFile(backup.metadata, JSON.stringify(document));
+  await writeFile(active.metadata, '{truncated');
+  assert.equal((await library.list())[0].recovered, true);
+  assert.deepEqual(await library.load(document.id), document);
 
   const result = await library.remove(document.id);
-  assert.deepEqual(JSON.parse(await readFile(result.path, 'utf8')), document);
-  assert.equal(path.basename(path.dirname(result.path)), 'Recently Deleted');
+  const removed = { fountain: result.path, metadata: result.path.replace(/\.fountain$/, '.scriptmind') };
+  assert.deepEqual(await pairContents(removed), encodePair(document));
   assert.deepEqual(await open().list(), []);
-  const damaged = (await readdir(path.dirname(backup))).find(name => name.includes('.damaged-'));
-  assert.ok(damaged);
-  assert.equal(await readFile(path.join(path.dirname(backup), damaged), 'utf8'), '{truncated');
-  assert.deepEqual(JSON.parse(await readFile(backup, 'utf8')), document);
+  const recovery = path.join(root, 'Recovery');
+  const damaged = (await readdir(recovery)).find(name => name.includes('.damaged-'));
+  assert.equal(await readFile(path.join(recovery, damaged), 'utf8'), '{truncated');
+  assert.deepEqual(JSON.parse(await readFile(backup.metadata, 'utf8')), document);
 });
 
 test('rejects path-like IDs and makes export filenames portable', async t => {
