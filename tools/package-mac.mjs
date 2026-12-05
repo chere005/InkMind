@@ -1,13 +1,18 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { packager } from '@electron/packager';
 import { _electron as electron } from '@playwright/test';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const electronFiles = join(root, 'node_modules/electron/dist');
+const licenseFiles = [
+  join(root, 'COPYRIGHT.txt'),
+  join(root, 'dist/RENDERER-LICENSES.txt'),
+  ...['LICENSE', 'LICENSES.chromium.html'].map(file => join(electronFiles, file)),
+];
 export const macEntitlements = join(root, 'tools/entitlements.mac.plist');
 
 export async function packageMac({ out = join(root, 'dist'), identity = '-', keychain } = {}) {
@@ -23,7 +28,7 @@ export async function packageMac({ out = join(root, 'dist'), identity = '-', key
     appBundleId: 'net.mindsuite.scriptmind',
     appCategoryType: 'public.app-category.productivity',
     icon: join(root, 'assets/icons/desktop/icon.icns'),
-    extraResource: ['LICENSE', 'LICENSES.chromium.html'].map(file => join(electronFiles, file)),
+    extraResource: licenseFiles,
     ignore: [
       /^\/(?!assets(?:\/|$)|src(?:\/|$)|package\.json$|LICENSE$)/,
       /^\/assets\/icons\/(?:ios|android|web)(?:\/|$)/,
@@ -41,6 +46,12 @@ export async function packageMac({ out = join(root, 'dist'), identity = '-', key
     },
   });
   const app = join(output, 'ScriptMind.app');
+  for (const file of licenseFiles) {
+    const bundled = join(app, 'Contents', 'Resources', basename(file));
+    if (!(await readFile(bundled)).equals(await readFile(file))) {
+      throw new Error(`The packaged license differs from ${file}`);
+    }
+  }
   execFileSync('codesign', ['--verify', '--deep', '--strict', app], { stdio: 'inherit' });
   return app;
 }

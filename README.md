@@ -36,3 +36,7 @@ Use Node 22.12 or later. Run `npm ci` and `npx install-electron` once, then `npm
 On macOS, `npm run package:mac` creates an ad-hoc-signed Apple Silicon development app in `dist/ScriptMind-darwin-arm64`.
 
 For a public build, run the preflight and then `npm run release:mac` from a clean committed tree on an Apple Silicon Mac. Set `SCRIPT_MIND_SIGN_IDENTITY` to select a Developer ID Application certificate and `SCRIPT_MIND_NOTARY_PROFILE` to select a notarytool keychain profile. Use `npm run release:mac -- --verify` to check the notarized ZIP and its SHA-256 checksum before publishing them with the matching Git tag.
+
+## Licensing
+
+[ScriptMind copyright](COPYRIGHT.txt) and the full Electron, Chromium, and renderer dependency notices are in `ScriptMind.app/Contents/Resources`. The renderer notices are generated from the dependencies that are present in the shipped editor bundle.

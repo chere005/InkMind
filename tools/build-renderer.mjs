@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { build } from 'esbuild';
 
@@ -21,8 +21,11 @@ for (const input of Object.keys(metafile.inputs)) {
 
 const notices = await Promise.all([...dependencies].sort().map(async dependency => {
   const license = await readFile(join('node_modules', dependency, 'LICENSE'), 'utf8');
-  return `${dependency}\n\n${license.trim()}`;
+  const { version } = JSON.parse(await readFile(join('node_modules', dependency, 'package.json'), 'utf8'));
+  return `${dependency} ${version}\n\n${license.trimEnd()}`;
 }));
-const noticeText = notices.join('\n\n').replaceAll('*/', '* /');
-const banner = `/*! Bundled dependency notices\n\n${noticeText}\n*/\n`;
+const noticeText = `ScriptMind renderer dependency notices\n\n${notices.join('\n\n')}\n`;
+const banner = `/*! ${noticeText.replaceAll('*/', '* /')}*/\n`;
+await mkdir('dist', { recursive: true });
+await writeFile('dist/RENDERER-LICENSES.txt', noticeText);
 await writeFile(outfile, banner + outputFiles[0].text);
