@@ -4,7 +4,9 @@ const { createHash, randomUUID } = require('node:crypto');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 
-const EXTENSION = '.scriptmind';
+const EXTENSION = '.scpm';
+// The companion's name before 0.4.0. Still read; a library draft is renamed to .scpm when it is next saved.
+const LEGACY_EXTENSION = '.scriptmind';
 const FOUNTAIN_EXTENSION = '.fountain';
 const METADATA_FORMAT = 'scriptmind-metadata';
 const MAX_DOCUMENT_BYTES = 32 * 1024 * 1024;
@@ -141,10 +143,20 @@ async function removeOptional(file) {
   }
 }
 
+async function readCompanion(stem) {
+  const current = await readOptional(stem + EXTENSION);
+  if (current) return current;
+  const legacy = await readOptional(stem + LEGACY_EXTENSION);
+  return legacy && { ...legacy, legacyName: true };
+}
+
+async function removeCompanion(stem) {
+  await removeOptional(stem + EXTENSION);
+  await removeOptional(stem + LEGACY_EXTENSION);
+}
+
 async function readPair(stem) {
-  const [fountain, companion] = await Promise.all([
-    readOptional(stem + FOUNTAIN_EXTENSION), readOptional(stem + EXTENSION),
-  ]);
+  const [fountain, companion] = await Promise.all([readOptional(stem + FOUNTAIN_EXTENSION), readCompanion(stem)]);
   return { fountain, companion };
 }
 
@@ -207,7 +219,7 @@ function createStore(root, { normalizeDocument, encodePair, decodePair, pairMeta
 
     let metadata = companion?.bytes;
     if (allowRecoveryMetadata && !pairMetadataMatches(fountain.bytes, metadata)) {
-      const backup = await readOptional(recoveryStem(id) + EXTENSION).catch(() => null);
+      const backup = await readCompanion(recoveryStem(id)).catch(() => null);
       if (pairMetadataMatches(fountain.bytes, backup?.bytes)) metadata = backup.bytes;
     }
     return { document: decodePair(fountain.bytes, metadata, { id }), modifiedAt: fountain.modifiedAt, metadata, files };
@@ -230,7 +242,7 @@ function createStore(root, { normalizeDocument, encodePair, decodePair, pairMeta
   }
 
   async function preserveLegacy(id, bytes) {
-    const archive = recoveryStem(id) + '.legacy' + EXTENSION;
+    const archive = recoveryStem(id) + '.legacy' + LEGACY_EXTENSION;
     if (!await readOptional(archive)) await atomicWrite(archive, bytes);
   }
 
@@ -243,6 +255,7 @@ function createStore(root, { normalizeDocument, encodePair, decodePair, pairMeta
       const metadata = active?.metadata ?? files.companion?.bytes;
       if (metadata !== undefined) await atomicWrite(stem + EXTENSION, metadata);
       else await removeOptional(stem + EXTENSION);
+      await removeOptional(stem + LEGACY_EXTENSION);
       await atomicWrite(stem + FOUNTAIN_EXTENSION, files.fountain.bytes);
     } else if (files.companion && (!active || active.recovered)) {
       await atomicWrite(damagedPath(id), files.companion.bytes);
@@ -254,7 +267,7 @@ function createStore(root, { normalizeDocument, encodePair, decodePair, pairMeta
     const stem = primaryStem(id);
     const pair = encodePair(document);
     assertPairSize(pair);
-    if (files.fountain?.bytes === pair.fountain && files.companion?.bytes === pair.metadata) {
+    if (files.fountain?.bytes === pair.fountain && files.companion?.bytes === pair.metadata && !files.companion.legacyName) {
       sourceRevisions.set(id, sourceRevision(files));
       return summary(document, files.fountain.modifiedAt);
     }
@@ -273,6 +286,8 @@ function createStore(root, { normalizeDocument, encodePair, decodePair, pairMeta
       throw error;
     }
     sourceRevisions.set(id, sourceRevision({ fountain: { bytes: pair.fountain } }));
+    // The .scpm and the Fountain file are published, so the pre-0.4.0 companion is no longer needed.
+    if (files.companion?.legacyName) await removeOptional(stem + LEGACY_EXTENSION);
     return summary(document, (await fs.stat(stem + FOUNTAIN_EXTENSION)).mtime.toISOString());
   }
 
@@ -283,7 +298,7 @@ function createStore(root, { normalizeDocument, encodePair, decodePair, pairMeta
       const ids = new Set();
       for (const entry of entries) {
         const extension = path.extname(entry.name);
-        if (!entry.isFile() || ![FOUNTAIN_EXTENSION, EXTENSION].includes(extension)) continue;
+        if (!entry.isFile() || ![FOUNTAIN_EXTENSION, EXTENSION, LEGACY_EXTENSION].includes(extension)) continue;
         const id = entry.name.slice(0, -extension.length);
         if (DOCUMENT_ID.test(id)) ids.add(id);
       }
@@ -294,7 +309,7 @@ function createStore(root, { normalizeDocument, encodePair, decodePair, pairMeta
         } catch (error) {
           if (error.code === 'ENOENT') continue;
           const stem = primaryStem(id);
-          const info = await fs.stat(stem + FOUNTAIN_EXTENSION).catch(() => null) ?? await fs.stat(stem + EXTENSION).catch(() => null);
+          const info = await fs.stat(stem + FOUNTAIN_EXTENSION).catch(() => null) ?? await fs.stat(stem + EXTENSION).catch(() => null) ?? await fs.stat(stem + LEGACY_EXTENSION).catch(() => null);
           if (info) documents.push({ id, title: 'Unreadable screenplay', author: '', modifiedAt: info.mtime.toISOString(), unreadable: true });
         }
       }
@@ -307,7 +322,7 @@ function createStore(root, { normalizeDocument, encodePair, decodePair, pairMeta
       const files = await readPair(primaryStem(id));
       const active = await readActive(id, files);
       sourceRevisions.set(id, sourceRevision(files));
-      if (active.legacy && !active.recovered) await saveDocument(active.document, files, active);
+      if ((active.legacy || files.companion?.legacyName) && !active.recovered) await saveDocument(active.document, files, active);
       return active.document;
     });
   }
@@ -353,12 +368,12 @@ function createStore(root, { normalizeDocument, encodePair, decodePair, pairMeta
         if (active?.recovered && files.companion) await atomicWrite(damagedPath(id), files.companion.bytes);
         if (pair.metadata !== undefined) await atomicWrite(destination + EXTENSION, pair.metadata);
         if (pair.fountain !== undefined) await atomicWrite(destination + FOUNTAIN_EXTENSION, pair.fountain);
-        await removeOptional(stem + EXTENSION);
+        await removeCompanion(stem);
         try {
           await removeOptional(stem + FOUNTAIN_EXTENSION);
         } catch (error) {
           keepDeletedCopy = true;
-          if (files.companion) await atomicWrite(stem + EXTENSION, files.companion.bytes);
+          if (files.companion) await atomicWrite(stem + (files.companion.legacyName ? LEGACY_EXTENSION : EXTENSION), files.companion.bytes);
           keepDeletedCopy = false;
           throw error;
         }
@@ -382,4 +397,4 @@ function createStore(root, { normalizeDocument, encodePair, decodePair, pairMeta
   return { list, load, save, remove, ensureLibrary, reservedDirectories: [scripts, recovery, recentlyDeleted] };
 }
 
-module.exports = { EXTENSION, FOUNTAIN_EXTENSION, atomicWrite, createStore, decodeNative, readDocumentFile, safeFilename };
+module.exports = { EXTENSION, LEGACY_EXTENSION, FOUNTAIN_EXTENSION, atomicWrite, createStore, decodeNative, readDocumentFile, safeFilename };

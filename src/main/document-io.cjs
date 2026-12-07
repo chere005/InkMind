@@ -3,7 +3,7 @@
 const { BrowserWindow, dialog, session, shell } = require('electron');
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { EXTENSION, FOUNTAIN_EXTENSION, atomicWrite, decodeNative, readDocumentFile, safeFilename } = require('./storage.cjs');
+const { EXTENSION, LEGACY_EXTENSION, FOUNTAIN_EXTENSION, atomicWrite, decodeNative, readDocumentFile, safeFilename } = require('./storage.cjs');
 
 const FORMATS = Object.freeze({
   scriptmind: 'ScriptMind Screenplay Pair', fountain: 'Fountain Screenplay', fdx: 'Final Draft Screenplay', pdf: 'PDF Document',
@@ -41,22 +41,22 @@ async function exportPair(file, document, codec) {
     const source = await optionalText(file, true);
     const sameDocument = codec.inspectPairMetadata(previous)?.id === document.id;
     if (!sameDocument && (source === undefined || !codec.pairMetadataMatches(source, previous))) {
-      throw new Error('Choose a different export name. An unrelated .scriptmind file already uses this name.');
+      throw new Error('Choose a different export name. An unrelated .scpm file already uses this name.');
     }
   }
 
   const { fountain, metadata } = codec.encodePair(document);
   const staging = await fs.mkdtemp(path.join(path.dirname(file), '.scriptmind-export-'));
   const stagedFountain = path.join(staging, path.basename(file));
-  const stagedMetadata = path.join(staging, 'new-metadata.scriptmind');
-  const backedUpMetadata = path.join(staging, 'previous-metadata.scriptmind');
+  const stagedMetadata = path.join(staging, 'new-metadata.scpm');
+  const backedUpMetadata = path.join(staging, 'previous-metadata.scpm');
   let retainStaging = false;
   try {
     await atomicWrite(stagedFountain, fountain);
     await atomicWrite(stagedMetadata, metadata);
     if (previous !== undefined) {
       await atomicWrite(backedUpMetadata, previous);
-      if (await optionalText(sidecar, true) !== previous) throw new Error('The .scriptmind file changed during export.');
+      if (await optionalText(sidecar, true) !== previous) throw new Error('The .scpm file changed during export.');
       await fs.rename(stagedMetadata, sidecar);
     } else {
       await createSidecar(stagedMetadata, sidecar);
@@ -67,7 +67,7 @@ async function exportPair(file, document, codec) {
       await fs.rename(stagedFountain, file);
     } catch (error) {
       try {
-        if (await optionalText(sidecar, true) !== metadata) throw new Error('The .scriptmind file changed during export.');
+        if (await optionalText(sidecar, true) !== metadata) throw new Error('The .scpm file changed during export.');
         if (previous === undefined) await fs.unlink(sidecar);
         else await fs.rename(backedUpMetadata, sidecar);
       } catch {
@@ -136,14 +136,14 @@ function createDocumentIO({ getWindow, library, core, documentsPath, testing }) 
       const result = await dialog.showOpenDialog(getWindow(), {
         title: 'Import Screenplay',
         properties: ['openFile'],
-        filters: [{ name: 'Screenplays', extensions: ['scriptmind', 'fountain', 'txt'] }],
+        filters: [{ name: 'Screenplays', extensions: ['scpm', 'scriptmind', 'fountain', 'txt'] }],
       });
       if (result.canceled) return null;
       [file] = result.filePaths;
     }
     if (!file) return null;
     const extension = path.extname(file).toLowerCase();
-    if (![EXTENSION, FOUNTAIN_EXTENSION, '.txt'].includes(extension)) throw new Error('Choose a ScriptMind, Fountain, or plain text screenplay.');
+    if (![EXTENSION, LEGACY_EXTENSION, FOUNTAIN_EXTENSION, '.txt'].includes(extension)) throw new Error('Choose a ScriptMind, Fountain, or plain text screenplay.');
     const { bytes } = await readDocumentFile(file);
     const fallbackTitle = path.basename(file, path.extname(file));
     if (extension === '.txt') return core.importFountain(bytes, fallbackTitle);
@@ -151,7 +151,8 @@ function createDocumentIO({ getWindow, library, core, documentsPath, testing }) 
     const codec = await import('../core/fountain-pair.mjs');
     const id = core.createDocument().id;
     if (extension === FOUNTAIN_EXTENSION) {
-      const metadata = await optionalText(companionPath(file, EXTENSION)).catch(() => undefined);
+      const metadata = await optionalText(companionPath(file, EXTENSION)).catch(() => undefined)
+        ?? await optionalText(companionPath(file, LEGACY_EXTENSION)).catch(() => undefined);
       return codec.decodePair(bytes, metadata, { id, fallbackTitle });
     }
 
@@ -166,7 +167,7 @@ function createDocumentIO({ getWindow, library, core, documentsPath, testing }) 
     const fountain = await optionalText(companionPath(file, FOUNTAIN_EXTENSION));
     if (fountain !== undefined) return codec.decodePair(fountain, bytes, { id, fallbackTitle });
     if (legacyError) throw legacyError;
-    throw new Error(`ScriptMind could not find ${fallbackTitle}${FOUNTAIN_EXTENSION}. Keep it beside its .scriptmind companion, or import the Fountain file.`);
+    throw new Error(`ScriptMind could not find ${fallbackTitle}${FOUNTAIN_EXTENSION}. Keep it beside its .scpm companion, or import the Fountain file.`);
   }
 
   async function writeExport(file, bytes) {

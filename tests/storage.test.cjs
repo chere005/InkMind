@@ -30,7 +30,7 @@ async function fixture(t) {
 }
 
 function files(directory, stem) {
-  return { fountain: path.join(directory, stem + '.fountain'), metadata: path.join(directory, stem + '.scriptmind') };
+  return { fountain: path.join(directory, stem + '.fountain'), metadata: path.join(directory, stem + '.scpm'), legacy: path.join(directory, stem + '.scriptmind') };
 }
 
 function changeTitle(document, title) {
@@ -101,7 +101,7 @@ test('legacy library projects migrate on open and retain their original JSON in 
 
   assert.deepEqual(await library.load(document.id), document);
   assert.deepEqual(await pairContents(active), encodePair(document));
-  const archive = backup.metadata.replace(/\.scriptmind$/, '.legacy.scriptmind');
+  const archive = backup.metadata.replace(/\.scpm$/, '.legacy.scriptmind');
   assert.equal(await readFile(archive, 'utf8'), original);
   assert.deepEqual(await open().load(document.id), document);
 });
@@ -172,7 +172,7 @@ test('deleted screenplays leave a readable pair and remain out of the library', 
   assert.equal(result.removed, true);
   assert.equal(path.basename(path.dirname(result.path)), 'Recently Deleted');
   assert.equal(path.extname(result.path), '.fountain');
-  assert.deepEqual(await pairContents({ fountain: result.path, metadata: result.path.replace(/\.fountain$/, '.scriptmind') }), encodePair(current));
+  assert.deepEqual(await pairContents({ fountain: result.path, metadata: result.path.replace(/\.fountain$/, '.scpm') }), encodePair(current));
   await assert.rejects(library.save(document), /moved to Recently Deleted/);
   const reopened = open();
   assert.deepEqual(await reopened.list(), []);
@@ -204,7 +204,7 @@ test('deleting corrupt legacy JSON preserves the readable pair and the damaged s
   assert.deepEqual(await library.load(document.id), document);
 
   const result = await library.remove(document.id);
-  const removed = { fountain: result.path, metadata: result.path.replace(/\.fountain$/, '.scriptmind') };
+  const removed = { fountain: result.path, metadata: result.path.replace(/\.fountain$/, '.scpm') };
   assert.deepEqual(await pairContents(removed), encodePair(document));
   assert.deepEqual(await open().list(), []);
   const recovery = path.join(root, 'Recovery');
@@ -223,4 +223,47 @@ test('rejects path-like IDs and makes export filenames portable', async t => {
   assert.equal(safeFilename('CON'), 'CON-');
   assert.equal(safeFilename(' ../Graal: The Tale?. '), '-Graal- The Tale-');
   assert.ok(Buffer.byteLength(safeFilename('遅'.repeat(200))) < 190);
+});
+
+test('a pre-0.4.0 pair named .scriptmind opens and is renamed to .scpm', async t => {
+  const { open, document, active, encodePair } = await fixture(t);
+  const library = open();
+  await library.ensureLibrary();
+  const pair = encodePair(document);
+  await writeFile(active.fountain, pair.fountain);
+  await writeFile(active.legacy, pair.metadata);
+
+  assert.equal((await library.list()).length, 1);
+  assert.deepEqual(await library.load(document.id), document);
+  assert.deepEqual(await pairContents(active), pair);
+  await assert.rejects(readFile(active.legacy), { code: 'ENOENT' });
+  assert.deepEqual(await open().load(document.id), document);
+});
+
+test('a pre-0.4.0 single-file .scriptmind draft migrates to a .scpm pair', async t => {
+  const { open, document, active, backup, encodePair } = await fixture(t);
+  const library = open();
+  await library.ensureLibrary();
+  const original = JSON.stringify(document);
+  await writeFile(active.legacy, original);
+
+  assert.equal((await library.list())[0].title, document.title);
+  assert.deepEqual(await library.load(document.id), document);
+  assert.deepEqual(await pairContents(active), encodePair(document));
+  await assert.rejects(readFile(active.legacy), { code: 'ENOENT' });
+  assert.equal(await readFile(backup.metadata.replace(/\.scpm$/, '.legacy.scriptmind'), 'utf8'), original);
+});
+
+test('deleting a draft with a .scriptmind companion removes it from the library', async t => {
+  const { open, document, active, encodePair } = await fixture(t);
+  const library = open();
+  await library.ensureLibrary();
+  const pair = encodePair(document);
+  await writeFile(active.fountain, pair.fountain);
+  await writeFile(active.legacy, pair.metadata);
+
+  const result = await library.remove(document.id);
+  assert.equal(result.removed, true);
+  assert.deepEqual(await readdir(path.dirname(active.fountain)), []);
+  assert.deepEqual(await pairContents({ fountain: result.path, metadata: result.path.replace(/\.fountain$/, '.scpm') }), pair);
 });

@@ -17,11 +17,11 @@ Open a screenplay from the project name in the title bar. A first-run sample sho
 
 ## Files and sharing
 
-Drafts autosave in `~/Documents/ScriptMind/Screenplays`. Each draft has a plain-text `.fountain` file containing the screenplay and its Fountain notes. The matching `.scriptmind` file contains editor metadata such as element IDs and formatting details. The footer shows when a save has finished and lets you retry it. Workspace preferences live in Application Support.
+Drafts autosave in `~/Documents/ScriptMind/Screenplays`. Each draft has a plain-text `.fountain` file containing the screenplay and its Fountain notes. The matching `.scpm` file contains editor metadata such as element IDs and formatting details. The footer shows when a save has finished and lets you retry it. Workspace preferences live in Application Support.
 
 When an open Fountain file changes in another editor, ScriptMind pauses autosave and offers **Reload saved screenplay**. Export a copy first to keep any unsaved edits you made in ScriptMind.
 
-Choose **Fountain** to export a standalone screenplay or **ScriptMind pair** to export both files together. Keep the pair together and import either file for a complete copy in ScriptMind. You can also import standalone Fountain, plain text, and older single-file `.scriptmind` drafts. ScriptMind converts older library drafts to pairs when you open them and keeps a legacy copy for recovery.
+Choose **Fountain** to export a standalone screenplay or **ScriptMind pair** to export both files together. Keep the pair together and import either file for a complete copy in ScriptMind. You can also import standalone Fountain, plain text, and older `.scriptmind` files (the companion's name before 0.4.0, and the earlier single-file drafts). ScriptMind converts older library drafts to `.scpm` pairs when you open them and keeps a legacy copy of single-file drafts for recovery.
 
 PDF and Final Draft FDX exports are available in the same dialog. PDF can include a title page, scene numbers, and writer’s notes.
 

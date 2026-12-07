@@ -142,7 +142,7 @@ test('writing, recovery after closing, and reloading an externally changed Fount
     })));
     const draft = fountains.find(({ text }) => text.startsWith('Title: Last Train\n'));
     expect(draft?.text).toContain('The station clock is still running.');
-    const sidecar = draft.file.replace(/\.fountain$/, '.scriptmind');
+    const sidecar = draft.file.replace(/\.fountain$/, '.scpm');
     expect(await readFile(join(screenplays, sidecar), 'utf8')).not.toContain('The station clock is still running.');
 
     const second = await start(root, { SCRIPT_MIND_TEST_EXPORT_DIR: join(root, 'Conflicted Export') });
@@ -253,8 +253,8 @@ test('scene builder, notes, timestamps, and portable exports', async () => {
     }
 
     const fountain = join(output, 'Signal Fire Revision.fountain');
-    const metadata = join(output, 'Signal Fire Revision.scriptmind');
-    expect(await readdir(output)).not.toContain('Signal Fire Revision.scriptmind');
+    const metadata = join(output, 'Signal Fire Revision.scpm');
+    expect(await readdir(output)).not.toContain('Signal Fire Revision.scpm');
     await rm(fountain);
 
     await window.getByRole('button', { name: 'Export', exact: true }).click();
@@ -308,7 +308,7 @@ test('import a long Fountain draft, navigate, and move a script to Recently Dele
     const recoverable = await readdir(deleted);
     const fountain = recoverable.find(file => file.endsWith('.fountain'));
     expect(fountain).toBeDefined();
-    expect(recoverable.sort()).toEqual([fountain, fountain.replace(/\.fountain$/, '.scriptmind')].sort());
+    expect(recoverable.sort()).toEqual([fountain, fountain.replace(/\.fountain$/, '.scpm')].sort());
     await setImportFixture(app, join(deleted, fountain));
     await window.getByRole('button', { name: 'Import', exact: true }).click();
     await expect(window.getByRole('heading', { name: 'The Observatory Along the Northern Ridge' })).toBeVisible();
