@@ -1,6 +1,6 @@
 # ScriptMind
 
-ScriptMind is a local-first screenplay editor for Apple Silicon Macs. Its continuous writing surface has a scene and note outline, an element panel, and a focus mode.
+A screenplay writer that is basically just a Fountain file editor. ScriptMind is a local-first screenplay editor for Apple Silicon Macs. Its continuous writing surface has a scene and note outline, an element panel, and a focus mode.
 
 ## Download
 
