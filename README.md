@@ -39,4 +39,4 @@ For a public build, run the preflight and then `npm run release:mac` from a clea
 
 ## Licensing
 
-[ScriptMind copyright](COPYRIGHT.txt) and the full Electron, Chromium, and renderer dependency notices are in `ScriptMind.app/Contents/Resources`. The renderer notices are generated from the dependencies that are present in the shipped editor bundle.
+ScriptMind's original code uses the [BSD Zero Clause License](LICENSE.txt). You can use, change, and redistribute it for any purpose. The ZIP includes the license beside the app. A copy stays in `ScriptMind.app/Contents/Resources` with the [copyright notice](COPYRIGHT.txt) and separate licenses for Electron, Chromium, and the dependencies bundled in the editor.

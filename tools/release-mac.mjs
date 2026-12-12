@@ -7,7 +7,7 @@ import { basename, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { macEntitlements, packageMac, smokeMac } from './package-mac.mjs';
+import { addArchiveLicense, macEntitlements, packageMac, smokeMac, verifyArchiveLicenses } from './package-mac.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const dist = join(root, 'dist');
@@ -144,6 +144,7 @@ async function verifyNotarizedApp(bundle, state) {
 async function zipApp(file, verify) {
   await publishLocalFile(file, async tmp => {
     await command('ditto', ['-c', '-k', '--sequesterRsrc', '--keepParent', app, tmp], { timeout: 180_000 });
+    if (file === archive) addArchiveLicense(tmp);
     await command('unzip', ['-tq', tmp], { timeout: 180_000 });
     if (verify) await verify(tmp);
   });
@@ -153,6 +154,7 @@ async function verifyArchive(file, state) {
   const scratch = await fs.mkdtemp(join(tmpdir(), 'scriptmind-release-'));
   try {
     await command('ditto', ['-x', '-k', file, scratch], { timeout: 180_000 });
+    await verifyArchiveLicenses(scratch);
     await verifyNotarizedApp(join(scratch, 'ScriptMind.app'), state);
   } finally {
     await fs.rm(scratch, { recursive: true, force: true });

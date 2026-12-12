@@ -8,12 +8,27 @@ import { _electron as electron } from '@playwright/test';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const electronFiles = join(root, 'node_modules/electron/dist');
+const appLicense = join(root, 'LICENSE.txt');
 const licenseFiles = [
+  appLicense,
   join(root, 'COPYRIGHT.txt'),
   join(root, 'dist/RENDERER-LICENSES.txt'),
   ...['LICENSE', 'LICENSES.chromium.html'].map(file => join(electronFiles, file)),
 ];
 export const macEntitlements = join(root, 'tools/entitlements.mac.plist');
+
+// Only the distribution ZIP needs a readable copy beside the signed app.
+export function addArchiveLicense(archive) {
+  execFileSync('/usr/bin/zip', ['-qj', archive, appLicense]);
+}
+
+export async function verifyArchiveLicenses(directory) {
+  const expected = await readFile(appLicense);
+  for (const folder of [directory, join(directory, 'ScriptMind.app', 'Contents', 'Resources')]) {
+    const file = join(folder, basename(appLicense));
+    if (!(await readFile(file)).equals(expected)) throw new Error(`Incorrect ScriptMind license in ${file}`);
+  }
+}
 
 export async function packageMac({ out = join(root, 'dist'), identity = '-', keychain } = {}) {
   const release = identity !== '-';

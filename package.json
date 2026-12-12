@@ -2,6 +2,7 @@
   "name": "scriptmind",
   "version": "0.4.0",
   "private": true,
+  "license": "0BSD",
   "description": "A local-first screenplay editor.",
   "productName": "ScriptMind",
   "main": "src/main/main.cjs",
