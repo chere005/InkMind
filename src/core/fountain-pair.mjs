@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { BLOCK_TYPES, importFountain, normalizeDocument } from './screenplay.mjs';
 
-const FORMAT = 'scriptmind-metadata';
+const FORMAT = 'inkmind-metadata';
 const VERSION = 1;
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const CHECKSUM = /^[a-f0-9]{64}$/;
@@ -11,9 +11,9 @@ const FIXED_WRAPPERS = Object.freeze({
   action: ['!', ''],
   character: ['@', ''],
   transition: ['> ', ''],
-  shot: ['!', '[[ScriptMind shot]]'],
+  shot: ['!', '[[InkMind shot]]'],
   title: ['> ', ' <'],
-  timestamp: ['> ', '[[ScriptMind timestamp]] <'],
+  timestamp: ['> ', '[[InkMind timestamp]] <'],
 });
 
 function checksum(fountain) {
@@ -42,7 +42,7 @@ function wrappers(type, text, inDialogue) {
   if (inDialogue && type === 'parenthetical') {
     return /^\([^\n]*\)$/.test(text.trim()) ? ['', ''] : ['(', ')'];
   }
-  return FIXED_WRAPPERS[type] || ['!', `[[ScriptMind ${type}]]`];
+  return FIXED_WRAPPERS[type] || ['!', `[[InkMind ${type}]]`];
 }
 
 export function encodePair(value) {
@@ -120,7 +120,7 @@ function metadataObject(metadata) {
   if (typeof metadata !== 'string') return null;
   try {
     const value = JSON.parse(metadata.replace(/^\uFEFF/, ''));
-    return value?.format === FORMAT ? value : null;
+    return value?.format === FORMAT || value?.format === 'scriptmind-metadata' ? value : null;
   } catch {
     return null;
   }

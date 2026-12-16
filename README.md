@@ -17,7 +17,7 @@ Open a screenplay from the project name in the title bar. A first-run sample sho
 
 ## Files and sharing
 
-Existing ScriptMind installations keep their original library and profile. The Fountain markers, metadata and legacy import format are unchanged. On new installations drafts autosave in `~/Documents/InkMind/Screenplays`. Each draft has a plain-text `.fountain` file containing the screenplay and its Fountain notes. The matching `.scpm` file contains editor metadata such as element IDs and formatting details. The footer shows when a save has finished and lets you retry it. Workspace preferences live in Application Support.
+Existing ScriptMind installations keep their original library and profile. New Fountain markers and metadata use InkMind. Existing ScriptMind markers, sidecars and single-file drafts still open. On new installations drafts autosave in `~/Documents/InkMind/Screenplays`. Each draft has a plain-text `.fountain` file containing the screenplay and its Fountain notes. The matching `.scpm` file contains editor metadata such as element IDs and formatting details. The footer shows when a save has finished and lets you retry it. Workspace preferences live in Application Support.
 
 When an open Fountain file changes in another editor, InkMind pauses autosave and offers **Reload saved screenplay**. Export a copy first to keep any unsaved edits you made in InkMind.
 
@@ -35,7 +35,7 @@ Use Node 22.12 or later. Run `npm ci` and `npx install-electron` once, then `npm
 
 On macOS, `npm run package:mac` creates an ad-hoc-signed universal development app in `dist/InkMind-darwin-universal`. The packaging checks run on Apple silicon with Rosetta so both architectures can load a sample screenplay.
 
-For a public build, run the preflight and then `npm run release:mac` from a clean committed tree on an Apple Silicon Mac. Set `SCRIPT_MIND_SIGN_IDENTITY` to select a Developer ID Application certificate and `SCRIPT_MIND_NOTARY_PROFILE` to select a notarytool keychain profile. Use `npm run release:mac -- --verify` to check the notarized ZIP and its SHA-256 checksum before publishing them with the matching Git tag.
+For a public build, run the preflight and then `npm run release:mac` from a clean committed tree on an Apple Silicon Mac. Set `INK_MIND_SIGN_IDENTITY` to select a Developer ID Application certificate and `INK_MIND_NOTARY_PROFILE` to select a notarytool keychain profile. Use `npm run release:mac -- --verify` to check the notarized ZIP and its SHA-256 checksum before publishing them with the matching Git tag.
 
 ## Licensing
 

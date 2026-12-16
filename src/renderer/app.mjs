@@ -4,7 +4,7 @@ import { fillIcons, icon } from './icons.mjs';
 import { buildPrintHtml } from './print.mjs';
 import { createSample } from './sample.mjs';
 
-const api = window.scriptMind;
+const api = window.inkMind;
 const mac = api.platform === 'darwin';
 const mod = mac ? '⌘' : 'Ctrl+';
 const alt = mac ? '⌥' : 'Alt+';

@@ -97,7 +97,7 @@ function createDocumentIO({ getWindow, library, core, documentsPath, testing }) 
     const extension = format === 'inkmind' ? FOUNTAIN_EXTENSION.slice(1) : format;
     const fileName = `${safeFilename(title)}.${extension}`;
     if (testing) {
-      const directory = process.env.SCRIPT_MIND_TEST_EXPORT_DIR;
+      const directory = process.env.INK_MIND_TEST_EXPORT_DIR;
       if (!directory) return null;
       await fs.mkdir(directory, { recursive: true });
       return path.join(directory, fileName);
@@ -131,7 +131,7 @@ function createDocumentIO({ getWindow, library, core, documentsPath, testing }) 
   async function importDocument() {
     let file;
     if (testing) {
-      file = process.env.SCRIPT_MIND_TEST_IMPORT;
+      file = process.env.INK_MIND_TEST_IMPORT;
     } else {
       const result = await dialog.showOpenDialog(getWindow(), {
         title: 'Import Screenplay',

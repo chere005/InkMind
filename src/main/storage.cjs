@@ -8,7 +8,7 @@ const EXTENSION = '.scpm';
 // The companion's name before 0.4.0. Still read; a library draft is renamed to .scpm when it is next saved.
 const LEGACY_EXTENSION = '.scriptmind';
 const FOUNTAIN_EXTENSION = '.fountain';
-const METADATA_FORMAT = 'scriptmind-metadata';
+const METADATA_FORMATS = new Set(['inkmind-metadata', 'scriptmind-metadata']);
 const MAX_DOCUMENT_BYTES = 32 * 1024 * 1024;
 const DOCUMENT_ID = /^[A-Za-z0-9_-]{1,128}$/;
 
@@ -122,7 +122,7 @@ function companionKind(file) {
   if (Number.isInteger(value?.version) && value.version > 1) {
     throw new NewerDocumentError('This screenplay needs a newer version of InkMind.');
   }
-  if (value?.format === METADATA_FORMAT) return 'metadata';
+  if (METADATA_FORMATS.has(value?.format)) return 'metadata';
   return value?.version === 1 && Array.isArray(value.blocks) ? 'legacy' : 'unreadable';
 }
 

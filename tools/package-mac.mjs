@@ -109,7 +109,7 @@ async function smokeArchitecture(app, architecture) {
     running = await electron.launch({
       executablePath: hiddenMacExecutable(join(app, 'Contents/MacOS/InkMind'), profile, architecture),
       cwd: profile,
-      env: { ...process.env, SCRIPT_MIND_TEST_ROOT: profile, SCRIPT_MIND_TEST_HIDDEN: '1' },
+      env: { ...process.env, INK_MIND_TEST_ROOT: profile, INK_MIND_TEST_HIDDEN: '1' },
       timeout: 45_000,
     });
     const window = await running.firstWindow({ timeout: 15_000 });

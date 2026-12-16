@@ -9,7 +9,7 @@ function subscribe(channel, callback) {
   return () => ipcRenderer.removeListener(`inkmind:${channel}`, listener);
 }
 
-contextBridge.exposeInMainWorld('scriptMind', {
+contextBridge.exposeInMainWorld('inkMind', {
   platform: process.platform,
   listDocuments: () => ipcRenderer.invoke('inkmind:list'),
   loadDocument: id => ipcRenderer.invoke('inkmind:load', id),
