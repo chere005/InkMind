@@ -125,6 +125,24 @@ test('legacy migration can resume after Fountain is written and metadata replace
   assert.deepEqual(await pairContents(active), encodePair(document));
 });
 
+test('an interrupted ScriptMind migration keeps IDs, blank elements and literal note text', async t => {
+  const { open, document, active, backup, encodePair, matchesMigration } = await fixture(t);
+  const library = open();
+  await library.ensureLibrary();
+  document.blocks.find(block => block.type === 'note').text = 'InkMind shot';
+  const original = JSON.stringify(document);
+  const prior = encodePair(document).fountain
+    .replace('[[InkMind timestamp]]', '[[ScriptMind timestamp]]')
+    .replace('[[InkMind shot]]', '[[ScriptMind shot]]');
+  await writeFile(active.metadata, original);
+  await writeFile(active.fountain, prior);
+  assert.equal(matchesMigration(document, prior.replace('[[InkMind shot]]', '[[ScriptMind shot]]')), false);
+  assert.deepEqual(await library.load(document.id), document);
+  assert.deepEqual(await pairContents(active), encodePair(document));
+  assert.equal(await readFile(backup.metadata.replace(/\.scpm$/, '.legacy.scriptmind'), 'utf8'), original);
+  assert.deepEqual(await open().load(document.id), document);
+});
+
 test('external Fountain edits stay authoritative even with stale or missing companions', async t => {
   const { open, document, active } = await fixture(t);
   const library = open();

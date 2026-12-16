@@ -46,6 +46,17 @@ function wrappers(type, text, inDialogue) {
 }
 
 export function encodePair(value) {
+  return buildPair(value, false);
+}
+
+// A migration can stop after writing Fountain but before replacing the original
+// JSON. Compare both encodings exactly, without rewriting the author's notes.
+export function matchesMigration(value, fountain) {
+  return encodePair(value).fountain === fountain ||
+    (fountain.includes('[[ScriptMind ') && buildPair(value, true).fountain === fountain);
+}
+
+function buildPair(value, legacyMarkers) {
   const document = normalizeDocument(value);
   const parts = [];
   let length = 0;
@@ -91,7 +102,7 @@ export function encodePair(value) {
       if (type !== 'note' && !(inDialogue && type === 'dialogue' && emptyLine)) append(prefix);
       if (emptyLine && (type === 'note' || (inDialogue && type === 'dialogue'))) append('  ');
       data.ranges.push(payload(line, inDialogue && type === 'dialogue' ? 'dialogue' : type));
-      if (type !== 'note') append(suffix);
+      if (type !== 'note') append(legacyMarkers ? suffix.replace('[[InkMind ', '[[ScriptMind ') : suffix);
       if (type !== 'note' || data.ranges.length < lines.length) append('\n');
     }
     if (type === 'note') append(']]\n');

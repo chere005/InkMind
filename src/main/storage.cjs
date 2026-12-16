@@ -171,7 +171,7 @@ function assertPairSize({ fountain, metadata }) {
   }
 }
 
-function createStore(root, { normalizeDocument, encodePair, decodePair, pairMetadataMatches }) {
+function createStore(root, { normalizeDocument, encodePair, decodePair, pairMetadataMatches, matchesMigration }) {
   const scripts = path.join(root, 'Screenplays');
   const recovery = path.join(root, 'Recovery');
   const recentlyDeleted = path.join(root, 'Recently Deleted');
@@ -212,7 +212,7 @@ function createStore(root, { normalizeDocument, encodePair, decodePair, pairMeta
         if (!fountain || !(error instanceof InvalidDocumentError)) throw error;
       }
       // If a migration stopped after publishing Fountain, the original JSON still supplies its IDs.
-      if (document && (!fountain || encodePair(document).fountain === fountain.bytes)) {
+      if (document && (!fountain || matchesMigration(document, fountain.bytes))) {
         return { document, modifiedAt: fountain?.modifiedAt ?? companion.modifiedAt, legacy: true, files };
       }
     }
