@@ -8,7 +8,7 @@ const { createDocumentIO } = require('./document-io.cjs');
 const { createStore } = require('./storage.cjs');
 
 const APP_ROOT = path.resolve(__dirname, '../..');
-const EDITOR_URL = 'scriptmind://app/src/renderer/index.html';
+const EDITOR_URL = 'inkmind://app/src/renderer/index.html';
 const EDITOR_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 const ASSETS = [path.join(APP_ROOT, 'src/renderer'), path.join(APP_ROOT, 'src/core'), path.join(APP_ROOT, 'assets')];
 const CONTENT_TYPES = {
@@ -20,11 +20,14 @@ const MAC = process.platform === 'darwin';
 const TEST_ROOT = process.env.SCRIPT_MIND_TEST_ROOT;
 const HIDDEN = process.env.SCRIPT_MIND_TEST_HIDDEN === '1';
 
-if (HIDDEN && !TEST_ROOT) throw new Error('Hidden ScriptMind sessions require a disposable test directory.');
-if (TEST_ROOT && !path.isAbsolute(TEST_ROOT)) throw new Error('The ScriptMind test directory must be absolute.');
+if (HIDDEN && !TEST_ROOT) throw new Error('Hidden InkMind sessions require a disposable test directory.');
+if (TEST_ROOT && !path.isAbsolute(TEST_ROOT)) throw new Error('The InkMind test directory must be absolute.');
 
-app.setName('ScriptMind');
-protocol.registerSchemesAsPrivileged([{ scheme: 'scriptmind', privileges: { standard: true, secure: true, supportFetchAPI: true, codeCache: true } }]);
+app.setName('InkMind');
+// Keep using the existing profile on upgraded installations.
+const oldProfile = path.join(app.getPath('appData'), 'ScriptMind');
+if (!TEST_ROOT && existsSync(oldProfile)) app.setPath('userData', oldProfile);
+protocol.registerSchemesAsPrivileged([{ scheme: 'inkmind', privileges: { standard: true, secure: true, supportFetchAPI: true, codeCache: true } }]);
 
 if (TEST_ROOT) {
   const userData = path.join(TEST_ROOT, 'App State');
@@ -50,8 +53,8 @@ function registerEditorSession() {
   editor.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   editor.setPermissionCheckHandler(() => false);
   editor.on('will-download', event => event.preventDefault());
-  editor.webRequest.onBeforeRequest(({ url }, callback) => callback({ cancel: !url.startsWith('scriptmind://app/') }));
-  editor.protocol.handle('scriptmind', async request => {
+  editor.webRequest.onBeforeRequest(({ url }, callback) => callback({ cancel: !url.startsWith('inkmind://app/') }));
+  editor.protocol.handle('inkmind', async request => {
     const url = new URL(request.url);
     const relative = decodeURIComponent(url.pathname).slice(1);
     const file = path.resolve(APP_ROOT, relative);
@@ -73,7 +76,7 @@ function registerEditorSession() {
 
 function setupMenu() {
   function command(label, accelerator, value) {
-    return { label, accelerator, click: () => mainWindow?.webContents.send('scriptmind:command', value) };
+    return { label, accelerator, click: () => mainWindow?.webContents.send('inkmind:command', value) };
   }
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     ...(MAC ? [{ role: 'appMenu' }] : []),
@@ -117,9 +120,9 @@ function interceptClose(event) {
     try {
       if (TEST_ROOT) { finishClose(true); return; }
       const { response } = await dialog.showMessageBox(mainWindow, {
-        type: 'warning', message: 'ScriptMind is still waiting for the last save.',
+        type: 'warning', message: 'InkMind is still waiting for the last save.',
         detail: 'Keep the editor open to give the save more time. Closing now may lose your latest changes.',
-        buttons: ['Keep Open', 'Close ScriptMind'], defaultId: 0, cancelId: 0,
+        buttons: ['Keep Open', 'Close InkMind'], defaultId: 0, cancelId: 0,
       });
       if (closeRequest?.id === id) finishClose(response === 1);
     } catch {
@@ -127,14 +130,14 @@ function interceptClose(event) {
     }
   }, 10_000);
   closeRequest = { id, timer };
-  mainWindow.webContents.send('scriptmind:before-close', id);
+  mainWindow.webContents.send('inkmind:before-close', id);
 }
 
 function openWindow() {
   if (mainWindow) return mainWindow;
   const icon = path.join(APP_ROOT, 'assets/icons/desktop/icon.png');
   const window = new BrowserWindow({
-    title: 'ScriptMind', width: 1420, height: 920, minWidth: 830, minHeight: 580,
+    title: 'InkMind', width: 1420, height: 920, minWidth: 830, minHeight: 580,
     show: false, autoHideMenuBar: !MAC,
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#27242b' : '#eae5e5',
     ...(existsSync(icon) && { icon }),
@@ -159,7 +162,7 @@ function openWindow() {
   window.once('ready-to-show', () => { if (!HIDDEN) window.show(); });
   window.loadURL(EDITOR_URL).catch(error => {
     if (!window.isDestroyed()) {
-      if (!TEST_ROOT) dialog.showErrorBox('ScriptMind could not start', error.message);
+      if (!TEST_ROOT) dialog.showErrorBox('InkMind could not start', error.message);
       app.exit(1);
     }
   });
@@ -172,7 +175,10 @@ async function start() {
   const pair = await import('../core/fountain-pair.mjs');
   if (HIDDEN && MAC) app.dock.hide();
   const documentsPath = app.getPath('documents');
-  const library = createStore(TEST_ROOT ? path.join(TEST_ROOT, 'Library') : path.join(documentsPath, 'ScriptMind'), { ...core, ...pair });
+  const oldLibrary = path.join(documentsPath, 'ScriptMind');
+  const libraryPath = TEST_ROOT ? path.join(TEST_ROOT, 'Library')
+    : existsSync(oldLibrary) ? oldLibrary : path.join(documentsPath, 'InkMind');
+  const library = createStore(libraryPath, { ...core, ...pair });
   const io = createDocumentIO({ getWindow: () => mainWindow, library, core, documentsPath, testing: Boolean(TEST_ROOT) });
   const handlers = {
     list: library.list, load: library.load, save: library.save, remove: library.remove,
@@ -187,15 +193,15 @@ async function start() {
     },
   };
   for (const [command, run] of Object.entries(handlers)) {
-    ipcMain.handle(`scriptmind:${command}`, (event, ...args) => {
-      if (!editorFrame(event)) throw new Error('The ScriptMind editor is required.');
+    ipcMain.handle(`inkmind:${command}`, (event, ...args) => {
+      if (!editorFrame(event)) throw new Error('The InkMind editor is required.');
       return run(...args);
     });
   }
-  ipcMain.on('scriptmind:listening-for-close', event => {
+  ipcMain.on('inkmind:listening-for-close', event => {
     if (editorFrame(event)) rendererListensForClose = true;
   });
-  ipcMain.on('scriptmind:ready-to-close', (event, id, ok) => {
+  ipcMain.on('inkmind:ready-to-close', (event, id, ok) => {
     if (editorFrame(event) && closeRequest?.id === id) finishClose(ok === true);
   });
   registerEditorSession();
@@ -213,7 +219,7 @@ if (TEST_ROOT || app.requestSingleInstanceLock()) {
   app.on('before-quit', () => { quitting = true; });
   app.on('window-all-closed', () => { if (!MAC || TEST_ROOT) app.quit(); });
   app.whenReady().then(start).catch(error => {
-    if (!TEST_ROOT) dialog.showErrorBox('ScriptMind could not start', error.message);
+    if (!TEST_ROOT) dialog.showErrorBox('InkMind could not start', error.message);
     else console.error(error);
     app.exit(1);
   });

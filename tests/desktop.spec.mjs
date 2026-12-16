@@ -27,7 +27,7 @@ async function start(root, extraEnvironment = {}, executable = {}) {
 }
 
 async function withApp(callback, extraEnvironment = {}, executable = {}) {
-  const root = await mkdtemp(join(tmpdir(), 'scriptmind-desktop-'));
+  const root = await mkdtemp(join(tmpdir(), 'inkmind-desktop-'));
   let app;
   try {
     const extra = typeof extraEnvironment === 'function' ? await extraEnvironment(root) : extraEnvironment;
@@ -70,7 +70,7 @@ async function captureThemes(window, name) {
 }
 
 test('writing, recovery after closing, and reloading an externally changed Fountain file', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'scriptmind-desktop-'));
+  const root = await mkdtemp(join(tmpdir(), 'inkmind-desktop-'));
   let app;
   try {
     const first = await start(root);
@@ -258,14 +258,14 @@ test('scene builder, notes, timestamps, and portable exports', async () => {
     await rm(fountain);
 
     await window.getByRole('button', { name: 'Export', exact: true }).click();
-    await window.getByRole('radio', { name: 'ScriptMind pair', exact: true }).check();
-    await captureThemes(window, 'export-scriptmind-pair');
+    await window.getByRole('radio', { name: 'InkMind pair', exact: true }).check();
+    await captureThemes(window, 'export-inkmind-pair');
     await window.getByRole('button', { name: 'Export pair', exact: true }).click();
     await expect(window.getByRole('dialog')).toBeHidden();
     const source = await readFile(fountain, 'utf8');
     expect(source).toContain('EXT. LIGHTHOUSE – DUSK');
     expect(source).toContain('A bright orange light fills the horizon.');
-    expect(source).toMatch(/00:04:12\s*\[\[ScriptMind timestamp\]\]/);
+    expect(source).toMatch(/00:04:12\s*\[\[InkMind timestamp\]\]/);
     expect(source).toContain(`[[${noteText}]]`);
     const companion = await readFile(metadata, 'utf8');
     expect(companion).not.toContain('A bright orange light fills the horizon.');

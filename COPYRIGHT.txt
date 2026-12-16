@@ -1,7 +1,7 @@
-ScriptMind
+InkMind
 Copyright (c) 2026 Sean Cheren
 
-ScriptMind's original code is licensed under the BSD Zero Clause License
+InkMind's original code is licensed under the BSD Zero Clause License
 (0BSD). See LICENSE.txt for the full terms.
 
 Third-party components are subject to their respective licenses.

@@ -24,7 +24,7 @@ const notices = await Promise.all([...dependencies].sort().map(async dependency 
   const { version } = JSON.parse(await readFile(join('node_modules', dependency, 'package.json'), 'utf8'));
   return `${dependency} ${version}\n\n${license.trimEnd()}`;
 }));
-const noticeText = `ScriptMind renderer dependency notices\n\n${notices.join('\n\n')}\n`;
+const noticeText = `InkMind renderer dependency notices\n\n${notices.join('\n\n')}\n`;
 const banner = `/*! ${noticeText.replaceAll('*/', '* /')}*/\n`;
 await mkdir('dist', { recursive: true });
 await writeFile('dist/RENDERER-LICENSES.txt', noticeText);

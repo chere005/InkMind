@@ -13,9 +13,9 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const dist = join(root, 'dist');
 const releaseDirectory = join(dist, 'release');
 const architecture = 'arm64';
-const app = join(releaseDirectory, `ScriptMind-darwin-${architecture}`, 'ScriptMind.app');
+const app = join(releaseDirectory, `InkMind-darwin-${architecture}`, 'InkMind.app');
 const { version } = JSON.parse(await fs.readFile(join(root, 'package.json'), 'utf8'));
-const asset = join(dist, `ScriptMind-${version}-${architecture}`);
+const asset = join(dist, `InkMind-${version}-${architecture}`);
 const upload = `${asset}-signed.zip`;
 const archive = `${asset}.zip`;
 const record = `${asset}-notarization.json`;
@@ -123,7 +123,7 @@ async function verifySignedApp(bundle, team) {
   }
 
   const contents = join(bundle, 'Contents');
-  const executables = [join(contents, 'MacOS', 'ScriptMind'), join(contents, 'Frameworks', 'Electron Framework.framework', 'Electron Framework')];
+  const executables = [join(contents, 'MacOS', 'InkMind'), join(contents, 'Frameworks', 'Electron Framework.framework', 'Electron Framework')];
   for (const file of executables) {
     if ((await command('lipo', ['-archs', file])).stdout.trim() !== architecture) {
       throw new Error(`${basename(file)} is not Apple silicon only.`);
@@ -151,11 +151,11 @@ async function zipApp(file, verify) {
 }
 
 async function verifyArchive(file, state) {
-  const scratch = await fs.mkdtemp(join(tmpdir(), 'scriptmind-release-'));
+  const scratch = await fs.mkdtemp(join(tmpdir(), 'inkmind-release-'));
   try {
     await command('ditto', ['-x', '-k', file, scratch], { timeout: 180_000 });
     await verifyArchiveLicenses(scratch);
-    await verifyNotarizedApp(join(scratch, 'ScriptMind.app'), state);
+    await verifyNotarizedApp(join(scratch, 'InkMind.app'), state);
   } finally {
     await fs.rm(scratch, { recursive: true, force: true });
   }
@@ -166,7 +166,7 @@ async function prepare(source, previous) {
     throw new Error('This commit already has an Apple submission. Resume the existing notarization.');
   }
   const { identity, team, keychain } = await signingIdentity();
-  console.log(`Building ScriptMind ${version} for Apple silicon with Developer ID.`);
+  console.log(`Building InkMind ${version} for Apple silicon with Developer ID.`);
   await command('npm', ['run', 'build'], { stream: true });
   const signedApp = await packageMac({ out: releaseDirectory, identity, keychain });
   const codeHash = await verifySignedApp(signedApp, team);

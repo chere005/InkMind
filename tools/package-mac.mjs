@@ -24,9 +24,9 @@ export function addArchiveLicense(archive) {
 
 export async function verifyArchiveLicenses(directory) {
   const expected = await readFile(appLicense);
-  for (const folder of [directory, join(directory, 'ScriptMind.app', 'Contents', 'Resources')]) {
+  for (const folder of [directory, join(directory, 'InkMind.app', 'Contents', 'Resources')]) {
     const file = join(folder, basename(appLicense));
-    if (!(await readFile(file)).equals(expected)) throw new Error(`Incorrect ScriptMind license in ${file}`);
+    if (!(await readFile(file)).equals(expected)) throw new Error(`Incorrect InkMind license in ${file}`);
   }
 }
 
@@ -34,7 +34,7 @@ export async function packageMac({ out = join(root, 'dist'), identity = '-', key
   const release = identity !== '-';
   const [output] = await packager({
     dir: root,
-    name: 'ScriptMind',
+    name: 'InkMind',
     platform: 'darwin',
     arch: 'arm64',
     out,
@@ -60,7 +60,7 @@ export async function packageMac({ out = join(root, 'dist'), identity = '-', key
       }),
     },
   });
-  const app = join(output, 'ScriptMind.app');
+  const app = join(output, 'InkMind.app');
   for (const file of licenseFiles) {
     const bundled = join(app, 'Contents', 'Resources', basename(file));
     if (!(await readFile(bundled)).equals(await readFile(file))) {
@@ -72,11 +72,11 @@ export async function packageMac({ out = join(root, 'dist'), identity = '-', key
 }
 
 export async function smokeMac(app) {
-  const profile = await mkdtemp(join(tmpdir(), 'scriptmind-package-'));
+  const profile = await mkdtemp(join(tmpdir(), 'inkmind-package-'));
   let running;
   try {
     running = await electron.launch({
-      executablePath: join(app, 'Contents/MacOS/ScriptMind'),
+      executablePath: join(app, 'Contents/MacOS/InkMind'),
       cwd: profile,
       env: { ...process.env, SCRIPT_MIND_TEST_ROOT: profile, SCRIPT_MIND_TEST_HIDDEN: '1' },
       timeout: 18_000,
@@ -84,7 +84,7 @@ export async function smokeMac(app) {
     const window = await running.firstWindow({ timeout: 15_000 });
     await window.getByRole('heading', { name: 'The Quiet Hour' }).waitFor({ timeout: 10_000 });
     await window.getByRole('textbox', { name: 'Screenplay editor' }).waitFor({ timeout: 10_000 });
-    console.log('Packaged ScriptMind loaded its sample in a hidden window.');
+    console.log('Packaged InkMind loaded its sample in a hidden window.');
   } finally {
     try { if (running) await running.close(); }
     finally { await rm(profile, { recursive: true, force: true }); }

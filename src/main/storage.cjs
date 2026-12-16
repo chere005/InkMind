@@ -92,17 +92,17 @@ function decodeNative(bytes, normalizeDocument, expectedId) {
   try {
     value = JSON.parse(bytes.replace(/^\uFEFF/, ''));
   } catch {
-    throw new InvalidDocumentError('ScriptMind could not read this screenplay file.');
+    throw new InvalidDocumentError('InkMind could not read this screenplay file.');
   }
   if (Number.isInteger(value?.version) && value.version > 1) {
-    throw new NewerDocumentError('This screenplay needs a newer version of ScriptMind.');
+    throw new NewerDocumentError('This screenplay needs a newer version of InkMind.');
   }
   try {
     const document = normalizeDocument(value);
     if (expectedId && document.id !== expectedId) throw new Error('Mismatched screenplay ID.');
     return document;
   } catch {
-    throw new InvalidDocumentError('ScriptMind could not read this screenplay file.');
+    throw new InvalidDocumentError('InkMind could not read this screenplay file.');
   }
 }
 
@@ -120,7 +120,7 @@ function companionKind(file) {
     return 'unreadable';
   }
   if (Number.isInteger(value?.version) && value.version > 1) {
-    throw new NewerDocumentError('This screenplay needs a newer version of ScriptMind.');
+    throw new NewerDocumentError('This screenplay needs a newer version of InkMind.');
   }
   if (value?.format === METADATA_FORMAT) return 'metadata';
   return value?.version === 1 && Array.isArray(value.blocks) ? 'legacy' : 'unreadable';
@@ -333,7 +333,7 @@ function createStore(root, { normalizeDocument, encodePair, decodePair, pairMeta
       if (removedIds.has(document.id)) throw new Error('This screenplay was moved to Recently Deleted.');
       const files = await readPair(primaryStem(document.id));
       if (sourceRevisions.has(document.id) && sourceRevision(files) !== sourceRevisions.get(document.id)) {
-        throw new Error('The Fountain file changed outside ScriptMind. Export your current draft to keep these edits, then reopen the saved screenplay.');
+        throw new Error('The Fountain file changed outside InkMind. Export your current draft to keep these edits, then reopen the saved screenplay.');
       }
       let active;
       try {

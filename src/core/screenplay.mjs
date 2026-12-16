@@ -51,7 +51,7 @@ export function createDocument({ title = '', author = '', blocks = [] } = {}) {
 
 export function normalizeDocument(value) {
   if (!value || value.version !== VERSION || !Array.isArray(value.blocks)) {
-    throw new TypeError('This is not a supported ScriptMind document.');
+    throw new TypeError('This is not a supported InkMind document.');
   }
   if ((value.title !== undefined && typeof value.title !== 'string') ||
       (value.author !== undefined && typeof value.author !== 'string')) {

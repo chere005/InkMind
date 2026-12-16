@@ -9,7 +9,7 @@ const { createStore, safeFilename } = require('../src/main/storage.cjs');
 const { mkdtemp, readFile, readdir, rm, writeFile } = fs;
 
 async function fixture(t) {
-  const root = await mkdtemp(path.join(tmpdir(), 'scriptmind-library-'));
+  const root = await mkdtemp(path.join(tmpdir(), 'inkmind-library-'));
   t.after(() => rm(root, { force: true, recursive: true }));
   const core = await import('../src/core/screenplay.mjs');
   const pair = await import('../src/core/fountain-pair.mjs');
@@ -132,7 +132,7 @@ test('external Fountain edits stay authoritative even with stale or missing comp
   const oldSource = await readFile(active.fountain, 'utf8');
   const newSource = oldSource.replace('The Crossing', 'Edited in a text editor');
   await writeFile(active.fountain, newSource);
-  await assert.rejects(library.save(changeTitle(document, 'Unsaved edits')), /changed outside ScriptMind/);
+  await assert.rejects(library.save(changeTitle(document, 'Unsaved edits')), /changed outside InkMind/);
   assert.equal(await readFile(active.fountain, 'utf8'), newSource);
 
   const reopened = await library.load(document.id);

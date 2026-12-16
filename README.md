@@ -1,10 +1,10 @@
-# ScriptMind
+# InkMind
 
-A screenplay writer that is basically just a Fountain file editor. ScriptMind is a local-first screenplay editor for Apple Silicon Macs. Its continuous writing surface has a scene and note outline, an element panel, and a focus mode.
+A screenplay writer that is basically just a Fountain file editor. InkMind is a local-first screenplay editor for Apple Silicon Macs. Its continuous writing surface has a scene and note outline, an element panel, and a focus mode.
 
 ## Download
 
-Download the signed Apple Silicon ZIP, unzip it, and move ScriptMind to Applications. [ScriptMind releases](https://github.com/chere005/ScriptMind/releases/latest)
+Download the signed Apple Silicon ZIP, unzip it, and move InkMind to Applications. [InkMind releases](https://github.com/chere005/InkMind/releases/latest)
 
 ## Writing
 
@@ -17,15 +17,15 @@ Open a screenplay from the project name in the title bar. A first-run sample sho
 
 ## Files and sharing
 
-Drafts autosave in `~/Documents/ScriptMind/Screenplays`. Each draft has a plain-text `.fountain` file containing the screenplay and its Fountain notes. The matching `.scpm` file contains editor metadata such as element IDs and formatting details. The footer shows when a save has finished and lets you retry it. Workspace preferences live in Application Support.
+Existing ScriptMind installations keep their original library and profile. The Fountain markers, metadata and legacy import format are unchanged. On new installations drafts autosave in `~/Documents/InkMind/Screenplays`. Each draft has a plain-text `.fountain` file containing the screenplay and its Fountain notes. The matching `.scpm` file contains editor metadata such as element IDs and formatting details. The footer shows when a save has finished and lets you retry it. Workspace preferences live in Application Support.
 
-When an open Fountain file changes in another editor, ScriptMind pauses autosave and offers **Reload saved screenplay**. Export a copy first to keep any unsaved edits you made in ScriptMind.
+When an open Fountain file changes in another editor, InkMind pauses autosave and offers **Reload saved screenplay**. Export a copy first to keep any unsaved edits you made in InkMind.
 
-Choose **Fountain** to export a standalone screenplay or **ScriptMind pair** to export both files together. Keep the pair together and import either file for a complete copy in ScriptMind. You can also import standalone Fountain, plain text, and older `.scriptmind` files (the companion's name before 0.4.0, and the earlier single-file drafts). ScriptMind converts older library drafts to `.scpm` pairs when you open them and keeps a legacy copy of single-file drafts for recovery.
+Choose **Fountain** to export a standalone screenplay or **InkMind pair** to export both files together. Keep the pair together and import either file for a complete copy in InkMind. You can also import standalone Fountain, plain text, and older `.scriptmind` files (the companion's name before 0.4.0, and the earlier single-file drafts). InkMind converts older library drafts to `.scpm` pairs when you open them and keeps a legacy copy of single-file drafts for recovery.
 
 PDF and Final Draft FDX exports are available in the same dialog. PDF can include a title page, scene numbers, and writer’s notes.
 
-The library keeps the previous saved version in `~/Documents/ScriptMind/Recovery`. Deleted drafts move to `~/Documents/ScriptMind/Recently Deleted` with their files together. Import a deleted draft’s Fountain file to recover it as a new draft.
+The library keeps the previous saved version in `~/Documents/InkMind/Recovery`. Deleted drafts move to `~/Documents/InkMind/Recently Deleted` with their files together. Import a deleted draft’s Fountain file to recover it as a new draft.
 
 Fountain exchange covers the screenplay elements available in the editor. Inline rich styling, dual dialogue layout, and manual page breaks do not have dedicated editing controls. Page counts in the editor are estimates.
 
@@ -33,10 +33,10 @@ Fountain exchange covers the screenplay elements available in the editor. Inline
 
 Use Node 22.12 or later. Run `npm ci` and `npx install-electron` once, then `npm start`. Run `npm run preflight` before merging or releasing. Desktop tests open hidden windows and use temporary libraries.
 
-On macOS, `npm run package:mac` creates an ad-hoc-signed Apple Silicon development app in `dist/ScriptMind-darwin-arm64`.
+On macOS, `npm run package:mac` creates an ad-hoc-signed Apple Silicon development app in `dist/InkMind-darwin-arm64`.
 
 For a public build, run the preflight and then `npm run release:mac` from a clean committed tree on an Apple Silicon Mac. Set `SCRIPT_MIND_SIGN_IDENTITY` to select a Developer ID Application certificate and `SCRIPT_MIND_NOTARY_PROFILE` to select a notarytool keychain profile. Use `npm run release:mac -- --verify` to check the notarized ZIP and its SHA-256 checksum before publishing them with the matching Git tag.
 
 ## Licensing
 
-ScriptMind's original code uses the [BSD Zero Clause License](LICENSE.txt). You can use, change, and redistribute it for any purpose. The ZIP includes the license beside the app. A copy stays in `ScriptMind.app/Contents/Resources` with the [copyright notice](COPYRIGHT.txt) and separate licenses for Electron, Chromium, and the dependencies bundled in the editor.
+InkMind's original code uses the [BSD Zero Clause License](LICENSE.txt). You can use, change, and redistribute it for any purpose. The ZIP includes the license beside the app. A copy stays in `InkMind.app/Contents/Resources` with the [copyright notice](COPYRIGHT.txt) and separate licenses for Electron, Chromium, and the dependencies bundled in the editor.

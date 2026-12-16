@@ -6,9 +6,9 @@ const path = require('node:path');
 const { EXTENSION, LEGACY_EXTENSION, FOUNTAIN_EXTENSION, atomicWrite, decodeNative, readDocumentFile, safeFilename } = require('./storage.cjs');
 
 const FORMATS = Object.freeze({
-  scriptmind: 'ScriptMind Screenplay Pair', fountain: 'Fountain Screenplay', fdx: 'Final Draft Screenplay', pdf: 'PDF Document',
+  inkmind: 'InkMind Screenplay Pair', fountain: 'Fountain Screenplay', fdx: 'Final Draft Screenplay', pdf: 'PDF Document',
 });
-const PRINT_URL = 'scriptmind://print/document.html';
+const PRINT_URL = 'inkmind://print/document.html';
 const PRINT_CSP = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 function companionPath(file, extension) {
@@ -46,7 +46,7 @@ async function exportPair(file, document, codec) {
   }
 
   const { fountain, metadata } = codec.encodePair(document);
-  const staging = await fs.mkdtemp(path.join(path.dirname(file), '.scriptmind-export-'));
+  const staging = await fs.mkdtemp(path.join(path.dirname(file), '.inkmind-export-'));
   const stagedFountain = path.join(staging, path.basename(file));
   const stagedMetadata = path.join(staging, 'new-metadata.scpm');
   const backedUpMetadata = path.join(staging, 'previous-metadata.scpm');
@@ -94,7 +94,7 @@ function createDocumentIO({ getWindow, library, core, documentsPath, testing }) 
   }
 
   async function destination(title, format) {
-    const extension = format === 'scriptmind' ? FOUNTAIN_EXTENSION.slice(1) : format;
+    const extension = format === 'inkmind' ? FOUNTAIN_EXTENSION.slice(1) : format;
     const fileName = `${safeFilename(title)}.${extension}`;
     if (testing) {
       const directory = process.env.SCRIPT_MIND_TEST_EXPORT_DIR;
@@ -120,7 +120,7 @@ function createDocumentIO({ getWindow, library, core, documentsPath, testing }) 
     while (true) {
       const entry = await fs.stat(directory, { bigint: true });
       if (reserved.some(item => item.dev === entry.dev && item.ino === entry.ino)) {
-        throw new Error('Choose an export location outside the ScriptMind library folders.');
+        throw new Error('Choose an export location outside the InkMind library folders.');
       }
       const parent = path.dirname(directory);
       if (parent === directory) return;
@@ -143,7 +143,7 @@ function createDocumentIO({ getWindow, library, core, documentsPath, testing }) 
     }
     if (!file) return null;
     const extension = path.extname(file).toLowerCase();
-    if (![EXTENSION, LEGACY_EXTENSION, FOUNTAIN_EXTENSION, '.txt'].includes(extension)) throw new Error('Choose a ScriptMind, Fountain, or plain text screenplay.');
+    if (![EXTENSION, LEGACY_EXTENSION, FOUNTAIN_EXTENSION, '.txt'].includes(extension)) throw new Error('Choose a InkMind, Fountain, or plain text screenplay.');
     const { bytes } = await readDocumentFile(file);
     const fallbackTitle = path.basename(file, path.extname(file));
     if (extension === '.txt') return core.importFountain(bytes, fallbackTitle);
@@ -167,7 +167,7 @@ function createDocumentIO({ getWindow, library, core, documentsPath, testing }) 
     const fountain = await optionalText(companionPath(file, FOUNTAIN_EXTENSION));
     if (fountain !== undefined) return codec.decodePair(fountain, bytes, { id, fallbackTitle });
     if (legacyError) throw legacyError;
-    throw new Error(`ScriptMind could not find ${fallbackTitle}${FOUNTAIN_EXTENSION}. Keep it beside its .scpm companion, or import the Fountain file.`);
+    throw new Error(`InkMind could not find ${fallbackTitle}${FOUNTAIN_EXTENSION}. Keep it beside its .scpm companion, or import the Fountain file.`);
   }
 
   async function writeExport(file, bytes) {
@@ -178,7 +178,7 @@ function createDocumentIO({ getWindow, library, core, documentsPath, testing }) 
 
   function exportDocument(value, format) {
     return serializeExport(async () => {
-      if (!['scriptmind', 'fountain', 'fdx'].includes(format)) throw new Error('Choose a ScriptMind, Fountain, or Final Draft export.');
+      if (!['inkmind', 'fountain', 'fdx'].includes(format)) throw new Error('Choose a InkMind, Fountain, or Final Draft export.');
       const document = core.normalizeDocument(value);
       const file = await destination(document.title, format);
       if (!file) return { canceled: true };
@@ -194,11 +194,11 @@ function createDocumentIO({ getWindow, library, core, documentsPath, testing }) 
 
   function getPrintSession() {
     if (printSession) return printSession;
-    printSession = session.fromPartition('scriptmind-print', { cache: false });
+    printSession = session.fromPartition('inkmind-print', { cache: false });
     printSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
     printSession.setPermissionCheckHandler(() => false);
     printSession.webRequest.onBeforeRequest((details, callback) => callback({ cancel: details.url !== PRINT_URL }));
-    printSession.protocol.handle('scriptmind', request => {
+    printSession.protocol.handle('inkmind', request => {
       if (request.url !== PRINT_URL || !activeHTML) return new Response(null, { status: 404 });
       return new Response(activeHTML, { headers: {
         'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': PRINT_CSP, 'Cache-Control': 'no-store',
