@@ -62,6 +62,7 @@ export async function packageMac({ out = join(root, 'dist'), identity = '-', key
     name: 'InkMind',
     platform: 'darwin',
     arch: 'universal',
+    download: { cacheRoot: process.env.electron_config_cache },
     osxUniversal: { mergeASARs: true },
     out,
     overwrite: true,
