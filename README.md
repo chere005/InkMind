@@ -1,10 +1,10 @@
 # InkMind
 
-A screenplay writer that is basically just a Fountain file editor. InkMind is a local-first screenplay editor for Apple Silicon Macs. Its continuous writing surface has a scene and note outline, an element panel, and a focus mode.
+A screenplay writer that is basically just a Fountain file editor. InkMind is a local-first screenplay editor for Apple silicon and Intel Macs. Its continuous writing surface has a scene and note outline, an element panel, and a focus mode.
 
 ## Download
 
-Download the signed Apple Silicon ZIP, unzip it, and move InkMind to Applications. [InkMind releases](https://github.com/chere005/InkMind/releases/latest)
+Download the signed universal ZIP, unzip it and move InkMind to Applications. [InkMind releases](https://github.com/chere005/InkMind/releases/latest)
 
 ## Writing
 
@@ -33,7 +33,7 @@ Fountain exchange covers the screenplay elements available in the editor. Inline
 
 Use Node 22.12 or later. Run `npm ci` and `npx install-electron` once, then `npm start`. Run `npm run preflight` before merging or releasing. Desktop tests open hidden windows and use temporary libraries.
 
-On macOS, `npm run package:mac` creates an ad-hoc-signed Apple Silicon development app in `dist/InkMind-darwin-arm64`.
+On macOS, `npm run package:mac` creates an ad-hoc-signed universal development app in `dist/InkMind-darwin-universal`. The packaging checks run on Apple silicon with Rosetta so both architectures can load a sample screenplay.
 
 For a public build, run the preflight and then `npm run release:mac` from a clean committed tree on an Apple Silicon Mac. Set `SCRIPT_MIND_SIGN_IDENTITY` to select a Developer ID Application certificate and `SCRIPT_MIND_NOTARY_PROFILE` to select a notarytool keychain profile. Use `npm run release:mac -- --verify` to check the notarized ZIP and its SHA-256 checksum before publishing them with the matching Git tag.
 

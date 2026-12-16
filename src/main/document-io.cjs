@@ -8,7 +8,7 @@ const { EXTENSION, LEGACY_EXTENSION, FOUNTAIN_EXTENSION, atomicWrite, decodeNati
 const FORMATS = Object.freeze({
   inkmind: 'InkMind Screenplay Pair', fountain: 'Fountain Screenplay', fdx: 'Final Draft Screenplay', pdf: 'PDF Document',
 });
-const PRINT_URL = 'inkmind://print/document.html';
+const PRINT_URL = 'scriptmind://print/document.html';
 const PRINT_CSP = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 function companionPath(file, extension) {
@@ -198,7 +198,7 @@ function createDocumentIO({ getWindow, library, core, documentsPath, testing }) 
     printSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
     printSession.setPermissionCheckHandler(() => false);
     printSession.webRequest.onBeforeRequest((details, callback) => callback({ cancel: details.url !== PRINT_URL }));
-    printSession.protocol.handle('inkmind', request => {
+    printSession.protocol.handle('scriptmind', request => {
       if (request.url !== PRINT_URL || !activeHTML) return new Response(null, { status: 404 });
       return new Response(activeHTML, { headers: {
         'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': PRINT_CSP, 'Cache-Control': 'no-store',

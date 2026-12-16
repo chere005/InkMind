@@ -7,12 +7,12 @@ import { basename, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { addArchiveLicense, macEntitlements, packageMac, smokeMac, verifyArchiveLicenses } from './package-mac.mjs';
+import { addArchiveLicense, macArchitectures, macEntitlements, packageMac, smokeMac, verifyArchiveLicenses, verifyUniversalApp } from './package-mac.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const dist = join(root, 'dist');
 const releaseDirectory = join(dist, 'release');
-const architecture = 'arm64';
+const architecture = 'universal';
 const app = join(releaseDirectory, `InkMind-darwin-${architecture}`, 'InkMind.app');
 const { version } = JSON.parse(await fs.readFile(join(root, 'package.json'), 'utf8'));
 const asset = join(dist, `InkMind-${version}-${architecture}`);
@@ -101,8 +101,20 @@ function notarizationArguments() {
 }
 
 async function verifySignedApp(bundle, team) {
-  await command('codesign', ['--verify', '--deep', '--strict', bundle]);
-  const { stderr: details } = await command('codesign', ['--display', '--verbose=4', bundle]);
+  verifyUniversalApp(bundle);
+  await command('codesign', ['--verify', '--deep', '--strict', '--all-architectures', bundle]);
+  const info = join(bundle, 'Contents', 'Info.plist');
+  const field = async name => (await command('plutil', ['-extract', name, 'raw', info])).stdout.trim();
+  if (await field('CFBundleShortVersionString') !== version || await field('CFBundleIdentifier') !== 'net.mindsuite.scriptmind') {
+    throw new Error('The packaged version or bundle identifier differs from this release.');
+  }
+  const hashes = [];
+  for (const arch of macArchitectures) hashes.push(await verifySignature(bundle, team, arch));
+  return hashes.join(':');
+}
+
+async function verifySignature(bundle, team, arch) {
+  const { stderr: details } = await command('codesign', ['--display', '--architecture', arch, '--verbose=4', bundle]);
   const codeHash = details.match(/^CDHash=([a-f0-9]+)$/m)?.[1];
   if (!codeHash || !details.includes('Authority=Developer ID Application:') ||
       !details.includes(`TeamIdentifier=${team}\n`) || !/flags=\S*\([^\n]*\bruntime\b/.test(details) ||
@@ -110,25 +122,12 @@ async function verifySignedApp(bundle, team) {
     throw new Error('The package lacks the expected timestamped Developer ID signature and Hardened Runtime.');
   }
 
-  const info = join(bundle, 'Contents', 'Info.plist');
-  const field = async name => (await command('plutil', ['-extract', name, 'raw', info])).stdout.trim();
-  if (await field('CFBundleShortVersionString') !== version || await field('CFBundleIdentifier') !== 'net.mindsuite.scriptmind') {
-    throw new Error('The packaged version or bundle identifier differs from this release.');
-  }
-
-  const { stdout: entitlement } = await command('codesign', ['--display', '--entitlements', ':-', bundle]);
+  const { stdout: entitlement } = await command('codesign', ['--display', '--architecture', arch, '--entitlements', ':-', bundle]);
   const keys = [...entitlement.matchAll(/<key>([^<]+)<\/key>/g)].map(match => match[1]);
   if (keys.length !== 1 || keys[0] !== 'com.apple.security.cs.allow-jit' || !/<true\s*\/>/.test(entitlement)) {
     throw new Error('The package does not have the expected JIT-only entitlements.');
   }
 
-  const contents = join(bundle, 'Contents');
-  const executables = [join(contents, 'MacOS', 'InkMind'), join(contents, 'Frameworks', 'Electron Framework.framework', 'Electron Framework')];
-  for (const file of executables) {
-    if ((await command('lipo', ['-archs', file])).stdout.trim() !== architecture) {
-      throw new Error(`${basename(file)} is not Apple silicon only.`);
-    }
-  }
   return codeHash;
 }
 
@@ -166,7 +165,7 @@ async function prepare(source, previous) {
     throw new Error('This commit already has an Apple submission. Resume the existing notarization.');
   }
   const { identity, team, keychain } = await signingIdentity();
-  console.log(`Building InkMind ${version} for Apple silicon with Developer ID.`);
+  console.log(`Building InkMind ${version} for Apple silicon and Intel with Developer ID.`);
   await command('npm', ['run', 'build'], { stream: true });
   const signedApp = await packageMac({ out: releaseDirectory, identity, keychain });
   const codeHash = await verifySignedApp(signedApp, team);
@@ -226,7 +225,7 @@ async function finish(state) {
 }
 
 async function main() {
-  if (process.platform !== 'darwin' || process.arch !== architecture) throw new Error('Run the release on an Apple silicon Mac with arm64 Node.js.');
+  if (process.platform !== 'darwin' || process.arch !== 'arm64') throw new Error('Run the release on an Apple silicon Mac with arm64 Node.js.');
   const [mode, ...extra] = process.argv.slice(2);
   if (extra.length || mode && !['--prepare', '--resume', '--verify', '--check'].includes(mode)) throw new Error('Use --prepare, --resume, --verify, --check, or no option.');
   if (mode === '--check') {

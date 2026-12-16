@@ -3,6 +3,9 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { extractFile, uncache } from '@electron/asar';
+import { sign } from '@electron/osx-sign';
+import { hiddenMacExecutable } from './hidden-mac.mjs';
 import { packager } from '@electron/packager';
 import { _electron as electron } from '@playwright/test';
 
@@ -15,6 +18,7 @@ const licenseFiles = [
   join(root, 'dist/RENDERER-LICENSES.txt'),
   ...['LICENSE', 'LICENSES.chromium.html'].map(file => join(electronFiles, file)),
 ];
+export const macArchitectures = ['arm64', 'x86_64'];
 export const macEntitlements = join(root, 'tools/entitlements.mac.plist');
 
 // Only the distribution ZIP needs a readable copy beside the signed app.
@@ -30,13 +34,35 @@ export async function verifyArchiveLicenses(directory) {
   }
 }
 
+// Check the merged app itself before signing and again after extracting the release ZIP.
+export function verifyAppPayload(app) {
+  const archive = join(app, 'Contents/Resources/app.asar');
+  try {
+    const manifest = JSON.parse(extractFile(archive, 'package.json'));
+    if (manifest.main !== 'src/main/main.cjs') throw new Error('Unexpected InkMind entry point.');
+    for (const file of [manifest.main, 'src/main/preload.cjs', 'src/renderer/index.html', 'src/renderer/bundle.js']) {
+      if (!extractFile(archive, file).length) throw new Error(`Empty app.asar entry: ${file}`);
+    }
+  } finally {
+    uncache(archive);
+  }
+}
+
+export function verifyUniversalApp(app) {
+  verifyAppPayload(app);
+  for (const binary of ['MacOS/InkMind', 'Frameworks/Electron Framework.framework/Electron Framework']) {
+    execFileSync('lipo', [join(app, 'Contents', binary), '-verify_arch', ...macArchitectures]);
+  }
+}
+
 export async function packageMac({ out = join(root, 'dist'), identity = '-', keychain } = {}) {
   const release = identity !== '-';
   const [output] = await packager({
     dir: root,
     name: 'InkMind',
     platform: 'darwin',
-    arch: 'arm64',
+    arch: 'universal',
+    osxUniversal: { mergeASARs: true },
     out,
     overwrite: true,
     asar: true,
@@ -48,43 +74,50 @@ export async function packageMac({ out = join(root, 'dist'), identity = '-', key
       /^\/(?!assets(?:\/|$)|src(?:\/|$)|package\.json$|LICENSE$)/,
       /^\/assets\/icons\/(?:ios|android|web)(?:\/|$)/,
     ],
-    osxSign: {
-      identity,
-      keychain,
-      identityValidation: release,
-      preAutoEntitlements: false,
-      preEmbedProvisioningProfile: false,
-      optionsForFile: () => ({
-        entitlements: macEntitlements,
-        hardenedRuntime: release,
-      }),
-    },
   });
   const app = join(output, 'InkMind.app');
+  verifyUniversalApp(app);
+  await sign({
+    app, identity, keychain,
+    identityValidation: release,
+    preAutoEntitlements: false,
+    preEmbedProvisioningProfile: false,
+    optionsForFile: () => ({
+      entitlements: macEntitlements,
+      hardenedRuntime: release,
+    }),
+  });
+  verifyUniversalApp(app);
   for (const file of licenseFiles) {
     const bundled = join(app, 'Contents', 'Resources', basename(file));
     if (!(await readFile(bundled)).equals(await readFile(file))) {
       throw new Error(`The packaged license differs from ${file}`);
     }
   }
-  execFileSync('codesign', ['--verify', '--deep', '--strict', app], { stdio: 'inherit' });
+  execFileSync('codesign', ['--verify', '--deep', '--strict', '--all-architectures', app], { stdio: 'inherit' });
   return app;
 }
 
 export async function smokeMac(app) {
+  for (const architecture of macArchitectures) await smokeArchitecture(app, architecture);
+}
+
+async function smokeArchitecture(app, architecture) {
   const profile = await mkdtemp(join(tmpdir(), 'inkmind-package-'));
   let running;
   try {
     running = await electron.launch({
-      executablePath: join(app, 'Contents/MacOS/InkMind'),
+      executablePath: hiddenMacExecutable(join(app, 'Contents/MacOS/InkMind'), profile, architecture),
       cwd: profile,
       env: { ...process.env, SCRIPT_MIND_TEST_ROOT: profile, SCRIPT_MIND_TEST_HIDDEN: '1' },
-      timeout: 18_000,
+      timeout: 45_000,
     });
     const window = await running.firstWindow({ timeout: 15_000 });
     await window.getByRole('heading', { name: 'The Quiet Hour' }).waitFor({ timeout: 10_000 });
     await window.getByRole('textbox', { name: 'Screenplay editor' }).waitFor({ timeout: 10_000 });
-    console.log('Packaged InkMind loaded its sample in a hidden window.');
+    const arch = await running.evaluate(() => process.arch);
+    if (arch !== (architecture === 'x86_64' ? 'x64' : 'arm64')) throw new Error(`Unexpected runtime architecture: ${arch}`);
+    console.log(`Packaged InkMind loaded the sample in a hidden ${arch} window.`);
   } finally {
     try { if (running) await running.close(); }
     finally { await rm(profile, { recursive: true, force: true }); }

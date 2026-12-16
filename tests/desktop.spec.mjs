@@ -1,14 +1,27 @@
 import { expect, test, _electron as electron } from '@playwright/test';
 import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { hiddenMacExecutable } from '../tools/hidden-mac.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const mod = process.platform === 'darwin' ? 'Meta' : 'Control';
 
-async function start(root, extraEnvironment = {}, executable = {}) {
+let runtime;
+let executablePath;
+test.beforeAll(async () => {
+  if (process.platform !== 'darwin') return;
+  runtime = await mkdtemp(join(tmpdir(), 'inkmind-agent-'));
+  executablePath = hiddenMacExecutable(createRequire(import.meta.url)('electron'), runtime);
+});
+test.afterAll(async () => {
+  if (runtime) await rm(runtime, { recursive: true, force: true });
+});
+
+async function start(root, extraEnvironment = {}) {
   const app = await electron.launch({
     args: ['.'],
-    ...executable,
+    executablePath,
     env: {
       ...process.env,
       SCRIPT_MIND_TEST_ROOT: root,
@@ -26,12 +39,12 @@ async function start(root, extraEnvironment = {}, executable = {}) {
   }
 }
 
-async function withApp(callback, extraEnvironment = {}, executable = {}) {
+async function withApp(callback, extraEnvironment = {}) {
   const root = await mkdtemp(join(tmpdir(), 'inkmind-desktop-'));
   let app;
   try {
     const extra = typeof extraEnvironment === 'function' ? await extraEnvironment(root) : extraEnvironment;
-    const session = await start(root, extra, executable);
+    const session = await start(root, extra);
     app = session.app;
     await callback(session.window, root, app);
   } finally {
@@ -76,6 +89,8 @@ test('writing, recovery after closing, and reloading an externally changed Fount
     const first = await start(root);
     app = first.app;
     const { window } = first;
+    expect(window.url()).toMatch(/^scriptmind:\/\/app\//);
+    await expect(window.locator('.brand')).toContainText('InkMind');
     const editor = window.getByRole('textbox', { name: 'Screenplay editor' });
     await expect(window.getByRole('heading', { name: 'The Quiet Hour' })).toBeVisible();
     await capture(window, 'dark-workspace');

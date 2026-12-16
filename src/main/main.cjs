@@ -8,7 +8,8 @@ const { createDocumentIO } = require('./document-io.cjs');
 const { createStore } = require('./storage.cjs');
 
 const APP_ROOT = path.resolve(__dirname, '../..');
-const EDITOR_URL = 'inkmind://app/src/renderer/index.html';
+// Keep the existing origin so upgraded profiles retain localStorage preferences.
+const EDITOR_URL = 'scriptmind://app/src/renderer/index.html';
 const EDITOR_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 const ASSETS = [path.join(APP_ROOT, 'src/renderer'), path.join(APP_ROOT, 'src/core'), path.join(APP_ROOT, 'assets')];
 const CONTENT_TYPES = {
@@ -26,8 +27,11 @@ if (TEST_ROOT && !path.isAbsolute(TEST_ROOT)) throw new Error('The InkMind test 
 app.setName('InkMind');
 // Keep using the existing profile on upgraded installations.
 const oldProfile = path.join(app.getPath('appData'), 'ScriptMind');
-if (!TEST_ROOT && existsSync(oldProfile)) app.setPath('userData', oldProfile);
-protocol.registerSchemesAsPrivileged([{ scheme: 'inkmind', privileges: { standard: true, secure: true, supportFetchAPI: true, codeCache: true } }]);
+if (!TEST_ROOT && existsSync(oldProfile)) {
+  app.setPath('userData', oldProfile);
+  app.setPath('sessionData', oldProfile);
+}
+protocol.registerSchemesAsPrivileged([{ scheme: 'scriptmind', privileges: { standard: true, secure: true, supportFetchAPI: true, codeCache: true } }]);
 
 if (TEST_ROOT) {
   const userData = path.join(TEST_ROOT, 'App State');
@@ -53,8 +57,8 @@ function registerEditorSession() {
   editor.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   editor.setPermissionCheckHandler(() => false);
   editor.on('will-download', event => event.preventDefault());
-  editor.webRequest.onBeforeRequest(({ url }, callback) => callback({ cancel: !url.startsWith('inkmind://app/') }));
-  editor.protocol.handle('inkmind', async request => {
+  editor.webRequest.onBeforeRequest(({ url }, callback) => callback({ cancel: !url.startsWith('scriptmind://app/') }));
+  editor.protocol.handle('scriptmind', async request => {
     const url = new URL(request.url);
     const relative = decodeURIComponent(url.pathname).slice(1);
     const file = path.resolve(APP_ROOT, relative);
