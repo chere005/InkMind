@@ -143,7 +143,7 @@ function createDocumentIO({ getWindow, library, core, documentsPath, testing }) 
     }
     if (!file) return null;
     const extension = path.extname(file).toLowerCase();
-    if (![EXTENSION, LEGACY_EXTENSION, FOUNTAIN_EXTENSION, '.txt'].includes(extension)) throw new Error('Choose a InkMind, Fountain, or plain text screenplay.');
+    if (![EXTENSION, LEGACY_EXTENSION, FOUNTAIN_EXTENSION, '.txt'].includes(extension)) throw new Error('Choose an InkMind, Fountain, or plain text screenplay.');
     const { bytes } = await readDocumentFile(file);
     const fallbackTitle = path.basename(file, path.extname(file));
     if (extension === '.txt') return core.importFountain(bytes, fallbackTitle);
@@ -178,7 +178,7 @@ function createDocumentIO({ getWindow, library, core, documentsPath, testing }) 
 
   function exportDocument(value, format) {
     return serializeExport(async () => {
-      if (!['inkmind', 'fountain', 'fdx'].includes(format)) throw new Error('Choose a InkMind, Fountain, or Final Draft export.');
+      if (!['inkmind', 'fountain', 'fdx'].includes(format)) throw new Error('Choose an InkMind, Fountain, or Final Draft export.');
       const document = core.normalizeDocument(value);
       const file = await destination(document.title, format);
       if (!file) return { canceled: true };
