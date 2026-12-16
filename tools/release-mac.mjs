@@ -79,8 +79,8 @@ function sameSource(state, source) {
 }
 
 async function signingIdentity() {
-  const keychain = process.env.SCRIPT_MIND_SIGN_KEYCHAIN;
-  const selected = process.env.SCRIPT_MIND_SIGN_IDENTITY?.trim();
+  const keychain = (process.env.INK_MIND_SIGN_KEYCHAIN ?? process.env.SCRIPT_MIND_SIGN_KEYCHAIN);
+  const selected = (process.env.INK_MIND_SIGN_IDENTITY ?? process.env.SCRIPT_MIND_SIGN_IDENTITY)?.trim();
   const { stdout } = await command('security', ['find-identity', '-v', '-p', 'codesigning', ...(keychain ? [keychain] : [])]);
   const matches = [...stdout.matchAll(/^\s*\d+\)\s+([A-F0-9]{40})\s+"(Developer ID Application: .* \(([A-Z0-9]{10})\))"/gm)];
   const identities = new Map();
@@ -89,14 +89,14 @@ async function signingIdentity() {
       identities.set(fingerprint, { identity: fingerprint, team, keychain });
     }
   }
-  if (identities.size !== 1) throw new Error('A unique Developer ID Application signing identity is required. Set SCRIPT_MIND_SIGN_IDENTITY to its full certificate name or fingerprint.');
+  if (identities.size !== 1) throw new Error('A unique Developer ID Application signing identity is required. Set INK_MIND_SIGN_IDENTITY to its full certificate name or fingerprint.');
   await command('plutil', ['-lint', macEntitlements]);
   return identities.values().next().value;
 }
 
 function notarizationArguments() {
-  const profile = process.env.SCRIPT_MIND_NOTARY_PROFILE || process.env.APPLE_KEYCHAIN_PROFILE || 'DisplayMind';
-  const keychain = process.env.SCRIPT_MIND_NOTARY_KEYCHAIN || process.env.APPLE_KEYCHAIN;
+  const profile = (process.env.INK_MIND_NOTARY_PROFILE ?? process.env.SCRIPT_MIND_NOTARY_PROFILE) || process.env.APPLE_KEYCHAIN_PROFILE || 'DisplayMind';
+  const keychain = (process.env.INK_MIND_NOTARY_KEYCHAIN ?? process.env.SCRIPT_MIND_NOTARY_KEYCHAIN) || process.env.APPLE_KEYCHAIN;
   return ['--keychain-profile', profile, ...(keychain ? ['--keychain', keychain] : [])];
 }
 

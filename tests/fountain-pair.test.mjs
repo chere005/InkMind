@@ -22,11 +22,11 @@ test('paired files are a readable Fountain screenplay plus text-free JSON metada
   assert.match(fountain, /\.INT\. PROJECTION BOOTH – NIGHT\n\n!The projector stops\./);
   assert.match(fountain, /@SOREN\n\(checking the gate\)\nThe reel is missing\./);
   assert.match(fountain, /\[\[Keep the booth dark\.\]\]/);
-  assert.match(fountain, /> 02:14 A\.M\.\[\[ScriptMind timestamp\]\] </);
-  assert.match(fountain, /!CLOSE ON THE GATE\[\[ScriptMind shot\]\]/);
+  assert.match(fountain, /> 02:14 A\.M\.\[\[InkMind timestamp\]\] </);
+  assert.match(fountain, /!CLOSE ON THE GATE\[\[InkMind shot\]\]/);
   const data = inspectPairMetadata(metadata);
   assert.deepEqual(Object.keys(data), ['format', 'version', 'id', 'checksum', 'titleRange', 'authorRange', 'blocks']);
-  assert.equal(data.format, 'scriptmind-metadata');
+  assert.equal(data.format, 'inkmind-metadata');
   assert.match(data.checksum, /^[a-f0-9]{64}$/);
   for (const item of data.blocks) assert.deepEqual(Object.keys(item), ['id', 'type', 'ranges']);
   assert.doesNotMatch(metadata, /An Empty Reel|Uma Bell|The projector stops|Keep the booth dark|02:14/);
@@ -34,6 +34,17 @@ test('paired files are a readable Fountain screenplay plus text-free JSON metada
   assert.deepEqual(decodePair(fountain, metadata), document);
   assert.deepEqual(decodePair(fountain, metadata, { id: 'imported-copy' }), { ...document, id: 'imported-copy' });
   assert.deepEqual(encodePair(document), { fountain, metadata });
+});
+
+test('InkMind accepts original ScriptMind sidecars and standalone Fountain markers', () => {
+  const draft = screenplay([['action', 'A door opens.']]);
+  const { fountain, metadata } = encodePair(draft);
+  const legacy = metadata.replace('inkmind-metadata', 'scriptmind-metadata');
+  assert.deepEqual(decodePair(fountain, legacy), draft);
+  const source = '!CLOSE UP[[ScriptMind shot]]\n\n> 00:01[[ScriptMind timestamp]] <';
+  const imported = decodePair(source);
+  assert.deepEqual(blocks(imported), [['shot', 'CLOSE UP'], ['timestamp', '00:01']]);
+  assert.equal(encodePair(imported).fountain.includes('ScriptMind'), false);
 });
 
 test('valid sidecars restore empty blocks, multiline groups, whitespace and literal Fountain syntax', () => {
@@ -87,7 +98,7 @@ test('invalid, overlapping and out-of-range metadata falls back to Fountain', ()
   const document = screenplay([['action', 'The door opens.']]);
   const { fountain, metadata } = encodePair(document);
   for (const invalid of [
-    '{', '{}', metadata.replace('scriptmind-metadata', 'other-format'),
+    '{', '{}', metadata.replace('inkmind-metadata', 'other-format'),
     metadata.replace('"version":1', '"version":2'),
     JSON.stringify({ ...JSON.parse(metadata), blocks: [{ id: 'bad', type: 'note', ranges: [[0, 3]] }] }),
     JSON.stringify({ ...JSON.parse(metadata), blocks: [{ id: 'outside', type: 'note', ranges: [[fountain.length + 1, 3]] }] }),

@@ -104,7 +104,7 @@ export function inferBlockType(text, previousType) {
 }
 
 const METADATA_KEY = /^(title|credit|authors?|source|notes|draft date|date|contact|copyright|revision):\s*([^\n]*)$/i;
-const INLINE_MARKER = /^ScriptMind (shot|timestamp|parenthetical|dialogue)$/;
+const INLINE_MARKER = /^(?:InkMind|ScriptMind) (shot|timestamp|parenthetical|dialogue)$/;
 
 function fountainMetadata(lines, fallbackTitle) {
   let cursor = 0;
@@ -167,7 +167,7 @@ function fountainMarker(text, notes) {
   if (text.startsWith('!')) {
     return notes.map((note) => note.match(INLINE_MARKER)?.[1]).find((type) => type && type !== 'timestamp');
   }
-  if (/^>[^\n]*<$/.test(text.trim()) && notes.includes('ScriptMind timestamp')) return 'timestamp';
+  if (/^>[^\n]*<$/.test(text.trim()) && notes.some(note => note.match(INLINE_MARKER)?.[1] === 'timestamp')) return 'timestamp';
   return undefined;
 }
 
@@ -237,7 +237,7 @@ export function importFountain(source, fallbackTitle = DEFAULT_TITLE) {
     }
 
     for (const note of row.notes) {
-      if ((!marker || note !== `ScriptMind ${marker}`) && note.trim()) blocks.push(createBlock('note', note));
+      if ((!marker || note.match(INLINE_MARKER)?.[1] !== marker) && note.trim()) blocks.push(createBlock('note', note));
     }
   }
   return createDocument({ title, author, blocks });
@@ -257,16 +257,16 @@ function formatFountainBlock(block, inDialogue) {
   if (type === 'character') return `@${text}`;
   if (type === 'transition') return `> ${text}`;
   if (type === 'title') return `> ${text} <`;
-  if (type === 'timestamp') return `> ${text}[[ScriptMind timestamp]] <`;
-  if (type === 'shot') return `!${text}[[ScriptMind shot]]`;
+  if (type === 'timestamp') return `> ${text}[[InkMind timestamp]] <`;
+  if (type === 'shot') return `!${text}[[InkMind shot]]`;
   if (type === 'note') {
     const escaped = text.replaceAll('\\', '\\\\').replaceAll(']', '\\]').replace(/^$/gm, '  ');
     return `[[${escaped}]]`;
   }
   if (type === 'parenthetical') {
-    return inDialogue ? formatParenthetical(text) : `!${text}[[ScriptMind parenthetical]]`;
+    return inDialogue ? formatParenthetical(text) : `!${text}[[InkMind parenthetical]]`;
   }
-  if (!inDialogue) return `!${text}[[ScriptMind dialogue]]`;
+  if (!inDialogue) return `!${text}[[InkMind dialogue]]`;
   return text.replace(/^$/gm, '  ');
 }
 

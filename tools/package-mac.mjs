@@ -78,7 +78,7 @@ export async function smokeMac(app) {
     running = await electron.launch({
       executablePath: join(app, 'Contents/MacOS/InkMind'),
       cwd: profile,
-      env: { ...process.env, SCRIPT_MIND_TEST_ROOT: profile, SCRIPT_MIND_TEST_HIDDEN: '1' },
+      env: { ...process.env, INK_MIND_TEST_ROOT: profile, INK_MIND_TEST_HIDDEN: '1' },
       timeout: 18_000,
     });
     const window = await running.firstWindow({ timeout: 15_000 });

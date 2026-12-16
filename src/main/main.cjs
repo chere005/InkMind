@@ -17,8 +17,8 @@ const CONTENT_TYPES = {
   '.woff2': 'font/woff2', '.ico': 'image/x-icon',
 };
 const MAC = process.platform === 'darwin';
-const TEST_ROOT = process.env.SCRIPT_MIND_TEST_ROOT;
-const HIDDEN = process.env.SCRIPT_MIND_TEST_HIDDEN === '1';
+const TEST_ROOT = process.env.INK_MIND_TEST_ROOT;
+const HIDDEN = process.env.INK_MIND_TEST_HIDDEN === '1';
 
 if (HIDDEN && !TEST_ROOT) throw new Error('Hidden InkMind sessions require a disposable test directory.');
 if (TEST_ROOT && !path.isAbsolute(TEST_ROOT)) throw new Error('The InkMind test directory must be absolute.');

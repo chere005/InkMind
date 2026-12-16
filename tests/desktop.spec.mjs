@@ -11,8 +11,8 @@ async function start(root, extraEnvironment = {}, executable = {}) {
     ...executable,
     env: {
       ...process.env,
-      SCRIPT_MIND_TEST_ROOT: root,
-      SCRIPT_MIND_TEST_HIDDEN: '1',
+      INK_MIND_TEST_ROOT: root,
+      INK_MIND_TEST_HIDDEN: '1',
       ...extraEnvironment,
     },
   });
@@ -49,18 +49,18 @@ async function makeScript(window, title) {
 }
 
 async function setImportFixture(app, file) {
-  await app.evaluate((_electron, filename) => { process.env.SCRIPT_MIND_TEST_IMPORT = filename; }, file);
+  await app.evaluate((_electron, filename) => { process.env.INK_MIND_TEST_IMPORT = filename; }, file);
 }
 
 async function capture(window, name) {
-  const directory = process.env.SCRIPT_MIND_REVIEW_DIR;
+  const directory = process.env.INK_MIND_REVIEW_DIR;
   if (!directory) return;
   await mkdir(directory, { recursive: true });
   await window.screenshot({ path: join(directory, `${name}.png`) });
 }
 
 async function captureThemes(window, name) {
-  if (!process.env.SCRIPT_MIND_REVIEW_DIR) return;
+  if (!process.env.INK_MIND_REVIEW_DIR) return;
   const initial = await window.locator('html').getAttribute('data-theme');
   for (const theme of ['dark', 'light']) {
     await window.evaluate(value => { document.documentElement.dataset.theme = value; }, theme);
@@ -145,7 +145,7 @@ test('writing, recovery after closing, and reloading an externally changed Fount
     const sidecar = draft.file.replace(/\.fountain$/, '.scpm');
     expect(await readFile(join(screenplays, sidecar), 'utf8')).not.toContain('The station clock is still running.');
 
-    const second = await start(root, { SCRIPT_MIND_TEST_EXPORT_DIR: join(root, 'Conflicted Export') });
+    const second = await start(root, { INK_MIND_TEST_EXPORT_DIR: join(root, 'Conflicted Export') });
     app = second.app;
     const reopenedEditor = second.window.getByRole('textbox', { name: 'Screenplay editor' });
     await expect(second.window.getByRole('heading', { name: 'Last Train' })).toBeVisible();
@@ -265,8 +265,7 @@ test('scene builder, notes, timestamps, and portable exports', async () => {
     const source = await readFile(fountain, 'utf8');
     expect(source).toContain('EXT. LIGHTHOUSE – DUSK');
     expect(source).toContain('A bright orange light fills the horizon.');
-    // Keep the established Fountain marker readable by older editors.
-    expect(source).toMatch(/00:04:12\s*\[\[ScriptMind timestamp\]\]/);
+    expect(source).toMatch(/00:04:12\s*\[\[InkMind timestamp\]\]/);
     expect(source).toContain(`[[${noteText}]]`);
     const companion = await readFile(metadata, 'utf8');
     expect(companion).not.toContain('A bright orange light fills the horizon.');
@@ -283,7 +282,7 @@ test('scene builder, notes, timestamps, and portable exports', async () => {
       await expect(editor.locator('[data-type="note"]')).toHaveText(noteText);
       await expect(editor.locator('[data-type="note"]')).toHaveAttribute('data-block-id', noteId);
     }
-  }, root => ({ SCRIPT_MIND_TEST_EXPORT_DIR: join(root, 'Exports') }));
+  }, root => ({ INK_MIND_TEST_EXPORT_DIR: join(root, 'Exports') }));
 });
 
 test('import a long Fountain draft, navigate, and move a script to Recently Deleted', async () => {
@@ -322,6 +321,6 @@ test('import a long Fountain draft, navigate, and move a script to Recently Dele
       'RILEY\nThe second tunnel is the one we have to take.',
     ].join('\n\n')).join('\n\n');
     await writeFile(fixture, `Title: The Observatory Along the Northern Ridge\nAuthor: Test Writer\n\n${scenes}\n`);
-    return { SCRIPT_MIND_TEST_IMPORT: fixture };
+    return { INK_MIND_TEST_IMPORT: fixture };
   });
 });
