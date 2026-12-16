@@ -265,7 +265,8 @@ test('scene builder, notes, timestamps, and portable exports', async () => {
     const source = await readFile(fountain, 'utf8');
     expect(source).toContain('EXT. LIGHTHOUSE – DUSK');
     expect(source).toContain('A bright orange light fills the horizon.');
-    expect(source).toMatch(/00:04:12\s*\[\[InkMind timestamp\]\]/);
+    // Keep the established Fountain marker readable by older editors.
+    expect(source).toMatch(/00:04:12\s*\[\[ScriptMind timestamp\]\]/);
     expect(source).toContain(`[[${noteText}]]`);
     const companion = await readFile(metadata, 'utf8');
     expect(companion).not.toContain('A bright orange light fills the horizon.');
