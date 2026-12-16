@@ -9,7 +9,7 @@ const { createStore, safeFilename } = require('../src/main/storage.cjs');
 const { mkdtemp, readFile, readdir, rm, writeFile } = fs;
 
 async function fixture(t) {
-  const root = await mkdtemp(path.join(tmpdir(), 'inkmind-library-'));
+  const root = await mkdtemp(path.join(process.env.INK_MIND_FIXTURES || tmpdir(), 'inkmind-library-'));
   t.after(() => rm(root, { force: true, recursive: true }));
   const core = await import('../src/core/screenplay.mjs');
   const pair = await import('../src/core/fountain-pair.mjs');

@@ -40,7 +40,7 @@ async function start(root, extraEnvironment = {}) {
 }
 
 async function withApp(callback, extraEnvironment = {}) {
-  const root = await mkdtemp(join(tmpdir(), 'inkmind-desktop-'));
+  const root = await mkdtemp(join(process.env.INK_MIND_FIXTURES || tmpdir(), 'inkmind-desktop-'));
   let app;
   try {
     const extra = typeof extraEnvironment === 'function' ? await extraEnvironment(root) : extraEnvironment;
@@ -83,7 +83,7 @@ async function captureThemes(window, name) {
 }
 
 test('writing, recovery after closing, and reloading an externally changed Fountain file', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'inkmind-desktop-'));
+  const root = await mkdtemp(join(process.env.INK_MIND_FIXTURES || tmpdir(), 'inkmind-desktop-'));
   let app;
   try {
     const first = await start(root);

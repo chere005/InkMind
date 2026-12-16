@@ -104,11 +104,12 @@ export async function smokeMac(app) {
 }
 
 async function smokeArchitecture(app, architecture) {
-  const profile = await mkdtemp(join(tmpdir(), 'inkmind-package-'));
+  const runtime = await mkdtemp(join(tmpdir(), 'inkmind-package-'));
+  const profile = await mkdtemp(join(process.env.INK_MIND_FIXTURES || tmpdir(), 'inkmind-profile-'));
   let running;
   try {
     running = await electron.launch({
-      executablePath: hiddenMacExecutable(join(app, 'Contents/MacOS/InkMind'), profile, architecture),
+      executablePath: hiddenMacExecutable(join(app, 'Contents/MacOS/InkMind'), runtime, architecture),
       cwd: profile,
       env: { ...process.env, INK_MIND_TEST_ROOT: profile, INK_MIND_TEST_HIDDEN: '1' },
       timeout: 45_000,
@@ -121,7 +122,10 @@ async function smokeArchitecture(app, architecture) {
     console.log(`Packaged InkMind loaded the sample in a hidden ${arch} window.`);
   } finally {
     try { if (running) await running.close(); }
-    finally { await rm(profile, { recursive: true, force: true }); }
+    finally {
+      await rm(profile, { recursive: true, force: true });
+      await rm(runtime, { recursive: true, force: true });
+    }
   }
 }
 
