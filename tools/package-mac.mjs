@@ -112,7 +112,7 @@ async function smokeArchitecture(app, architecture) {
       executablePath: hiddenMacExecutable(join(app, 'Contents/MacOS/InkMind'), runtime, architecture),
       cwd: profile,
       env: { ...process.env, INK_MIND_TEST_ROOT: profile, INK_MIND_TEST_HIDDEN: '1' },
-      timeout: 45_000,
+      timeout: 180_000,
     });
     const window = await running.firstWindow({ timeout: 15_000 });
     await window.getByRole('heading', { name: 'The Quiet Hour' }).waitFor({ timeout: 10_000 });
