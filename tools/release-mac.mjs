@@ -7,7 +7,7 @@ import { basename, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { addArchiveLicense, macArchitectures, macEntitlements, packageMac, smokeMac, verifyArchiveLicenses, verifyUniversalApp } from './package-mac.mjs';
+import { addArchiveLicense, macArchitectures, macEntitlements, packageMac, smokeMac, timeoutScale, verifyArchiveLicenses, verifyUniversalApp } from './package-mac.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const dist = join(root, 'dist');
@@ -22,7 +22,7 @@ const record = `${asset}-notarization.json`;
 const defaultTeam = '2LGYTL3FSJ';
 const exec = promisify(execFile);
 
-async function command(binary, args, { timeout = 60_000, stream = false } = {}) {
+async function command(binary, args, { timeout = 60_000 * timeoutScale, stream = false } = {}) {
   const running = exec(binary, args, { cwd: root, env: { ...process.env, LC_ALL: 'C' }, timeout, maxBuffer: 4 * 1024 * 1024 });
   if (stream) {
     running.child.stdout.pipe(process.stdout, { end: false });
@@ -142,9 +142,9 @@ async function verifyNotarizedApp(bundle, state) {
 
 async function zipApp(file, verify) {
   await publishLocalFile(file, async tmp => {
-    await command('ditto', ['-c', '-k', '--sequesterRsrc', '--keepParent', app, tmp], { timeout: 180_000 });
+    await command('ditto', ['-c', '-k', '--sequesterRsrc', '--keepParent', app, tmp], { timeout: 180_000 * timeoutScale });
     if (file === archive) addArchiveLicense(tmp);
-    await command('unzip', ['-tq', tmp], { timeout: 180_000 });
+    await command('unzip', ['-tq', tmp], { timeout: 180_000 * timeoutScale });
     if (verify) await verify(tmp);
   });
 }
@@ -152,7 +152,7 @@ async function zipApp(file, verify) {
 async function verifyArchive(file, state) {
   const scratch = await fs.mkdtemp(join(tmpdir(), 'kinomind-release-'));
   try {
-    await command('ditto', ['-x', '-k', file, scratch], { timeout: 180_000 });
+    await command('ditto', ['-x', '-k', file, scratch], { timeout: 180_000 * timeoutScale });
     await verifyArchiveLicenses(scratch);
     await verifyNotarizedApp(join(scratch, 'KinoMind.app'), state);
   } finally {
@@ -179,7 +179,7 @@ async function prepare(source, previous) {
 async function notarize(state) {
   const auth = notarizationArguments();
   const notary = async (operation, args) => JSON.parse((await command('xcrun', ['notarytool', operation, ...args, ...auth, '--output-format', 'json'], {
-    timeout: operation === 'submit' ? 10 * 60_000 : 60_000,
+    timeout: operation === 'submit' ? 10 * 60_000 : 60_000 * timeoutScale,
   })).stdout);
   if (!state.id) {
     const result = await notary('submit', [upload]);

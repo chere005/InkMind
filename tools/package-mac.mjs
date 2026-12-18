@@ -20,6 +20,8 @@ const licenseFiles = [
 ];
 export const macArchitectures = ['arm64', 'x86_64'];
 export const macEntitlements = join(root, 'tools/entitlements.mac.plist');
+// A slow build volume needs longer cold launches: KINO_MIND_TIMEOUT_SCALE (or INK_MIND_TIMEOUT_SCALE) multiplies every smoke and release timeout.
+export const timeoutScale = Math.max(1, Number(process.env.KINO_MIND_TIMEOUT_SCALE ?? process.env.INK_MIND_TIMEOUT_SCALE) || 1);
 
 // Only the distribution ZIP needs a readable copy beside the signed app.
 export function addArchiveLicense(archive) {
@@ -112,11 +114,11 @@ async function smokeArchitecture(app, architecture) {
       executablePath: hiddenMacExecutable(join(app, 'Contents/MacOS/KinoMind'), runtime, architecture),
       cwd: profile,
       env: { ...process.env, KINO_MIND_TEST_ROOT: profile, KINO_MIND_TEST_HIDDEN: '1' },
-      timeout: 180_000,
+      timeout: 180_000 * timeoutScale,
     });
-    const window = await running.firstWindow({ timeout: 15_000 });
-    await window.getByRole('heading', { name: 'The Quiet Hour' }).waitFor({ timeout: 10_000 });
-    await window.getByRole('textbox', { name: 'Screenplay editor' }).waitFor({ timeout: 10_000 });
+    const window = await running.firstWindow({ timeout: 15_000 * timeoutScale });
+    await window.getByRole('heading', { name: 'The Quiet Hour' }).waitFor({ timeout: 10_000 * timeoutScale });
+    await window.getByRole('textbox', { name: 'Screenplay editor' }).waitFor({ timeout: 10_000 * timeoutScale });
     const arch = await running.evaluate(() => process.arch);
     if (arch !== (architecture === 'x86_64' ? 'x64' : 'arm64')) throw new Error(`Unexpected runtime architecture: ${arch}`);
     console.log(`Packaged KinoMind loaded the sample in a hidden ${arch} window.`);
