@@ -13,9 +13,9 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const dist = join(root, 'dist');
 const releaseDirectory = join(dist, 'release');
 const architecture = 'universal';
-const app = join(releaseDirectory, `InkMind-darwin-${architecture}`, 'InkMind.app');
+const app = join(releaseDirectory, `KinoMind-darwin-${architecture}`, 'KinoMind.app');
 const { version } = JSON.parse(await fs.readFile(join(root, 'package.json'), 'utf8'));
-const asset = join(dist, `InkMind-${version}-${architecture}`);
+const asset = join(dist, `KinoMind-${version}-${architecture}`);
 const upload = `${asset}-signed.zip`;
 const archive = `${asset}.zip`;
 const record = `${asset}-notarization.json`;
@@ -79,8 +79,8 @@ function sameSource(state, source) {
 }
 
 async function signingIdentity() {
-  const keychain = (process.env.INK_MIND_SIGN_KEYCHAIN ?? process.env.SCRIPT_MIND_SIGN_KEYCHAIN);
-  const selected = (process.env.INK_MIND_SIGN_IDENTITY ?? process.env.SCRIPT_MIND_SIGN_IDENTITY)?.trim();
+  const keychain = (process.env.KINO_MIND_SIGN_KEYCHAIN ?? process.env.INK_MIND_SIGN_KEYCHAIN ?? process.env.SCRIPT_MIND_SIGN_KEYCHAIN);
+  const selected = (process.env.KINO_MIND_SIGN_IDENTITY ?? process.env.INK_MIND_SIGN_IDENTITY ?? process.env.SCRIPT_MIND_SIGN_IDENTITY)?.trim();
   const { stdout } = await command('security', ['find-identity', '-v', '-p', 'codesigning', ...(keychain ? [keychain] : [])]);
   const matches = [...stdout.matchAll(/^\s*\d+\)\s+([A-F0-9]{40})\s+"(Developer ID Application: .* \(([A-Z0-9]{10})\))"/gm)];
   const identities = new Map();
@@ -89,14 +89,14 @@ async function signingIdentity() {
       identities.set(fingerprint, { identity: fingerprint, team, keychain });
     }
   }
-  if (identities.size !== 1) throw new Error('A unique Developer ID Application signing identity is required. Set INK_MIND_SIGN_IDENTITY to its full certificate name or fingerprint.');
+  if (identities.size !== 1) throw new Error('A unique Developer ID Application signing identity is required. Set KINO_MIND_SIGN_IDENTITY to its full certificate name or fingerprint.');
   await command('plutil', ['-lint', macEntitlements]);
   return identities.values().next().value;
 }
 
 function notarizationArguments() {
-  const profile = (process.env.INK_MIND_NOTARY_PROFILE ?? process.env.SCRIPT_MIND_NOTARY_PROFILE) || process.env.APPLE_KEYCHAIN_PROFILE || 'DisplayMind';
-  const keychain = (process.env.INK_MIND_NOTARY_KEYCHAIN ?? process.env.SCRIPT_MIND_NOTARY_KEYCHAIN) || process.env.APPLE_KEYCHAIN;
+  const profile = (process.env.KINO_MIND_NOTARY_PROFILE ?? process.env.INK_MIND_NOTARY_PROFILE ?? process.env.SCRIPT_MIND_NOTARY_PROFILE) || process.env.APPLE_KEYCHAIN_PROFILE || 'DisplayMind';
+  const keychain = (process.env.KINO_MIND_NOTARY_KEYCHAIN ?? process.env.INK_MIND_NOTARY_KEYCHAIN ?? process.env.SCRIPT_MIND_NOTARY_KEYCHAIN) || process.env.APPLE_KEYCHAIN;
   return ['--keychain-profile', profile, ...(keychain ? ['--keychain', keychain] : [])];
 }
 
@@ -150,11 +150,11 @@ async function zipApp(file, verify) {
 }
 
 async function verifyArchive(file, state) {
-  const scratch = await fs.mkdtemp(join(tmpdir(), 'inkmind-release-'));
+  const scratch = await fs.mkdtemp(join(tmpdir(), 'kinomind-release-'));
   try {
     await command('ditto', ['-x', '-k', file, scratch], { timeout: 180_000 });
     await verifyArchiveLicenses(scratch);
-    await verifyNotarizedApp(join(scratch, 'InkMind.app'), state);
+    await verifyNotarizedApp(join(scratch, 'KinoMind.app'), state);
   } finally {
     await fs.rm(scratch, { recursive: true, force: true });
   }
@@ -165,7 +165,7 @@ async function prepare(source, previous) {
     throw new Error('This commit already has an Apple submission. Resume the existing notarization.');
   }
   const { identity, team, keychain } = await signingIdentity();
-  console.log(`Building InkMind ${version} for Apple silicon and Intel with Developer ID.`);
+  console.log(`Building KinoMind ${version} for Apple silicon and Intel with Developer ID.`);
   await command('npm', ['run', 'build'], { stream: true });
   const signedApp = await packageMac({ out: releaseDirectory, identity, keychain });
   const codeHash = await verifySignedApp(signedApp, team);

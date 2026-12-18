@@ -3,7 +3,7 @@ import { createBlock, createDocument } from '../core/screenplay.mjs';
 export function createSample() {
   return createDocument({
     title: 'The Quiet Hour',
-    author: 'InkMind sample',
+    author: 'KinoMind sample',
     blocks: [
       ['scene', 'INT. ROADSIDE DINER – NIGHT'],
       ['action', 'A coffee pot ticks on the warmer. Outside, rain softens the neon into a red smear. MIRA sits at the far end of the counter, a folded road map beside her cup.'],

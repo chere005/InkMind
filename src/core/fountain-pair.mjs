@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { BLOCK_TYPES, importFountain, normalizeDocument } from './screenplay.mjs';
 
-const FORMAT = 'inkmind-metadata';
+const FORMAT = 'kinomind-metadata';
 const VERSION = 1;
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const CHECKSUM = /^[a-f0-9]{64}$/;
@@ -11,9 +11,9 @@ const FIXED_WRAPPERS = Object.freeze({
   action: ['!', ''],
   character: ['@', ''],
   transition: ['> ', ''],
-  shot: ['!', '[[InkMind shot]]'],
+  shot: ['!', '[[KinoMind shot]]'],
   title: ['> ', ' <'],
-  timestamp: ['> ', '[[InkMind timestamp]] <'],
+  timestamp: ['> ', '[[KinoMind timestamp]] <'],
 });
 
 function checksum(fountain) {
@@ -42,7 +42,7 @@ function wrappers(type, text, inDialogue) {
   if (inDialogue && type === 'parenthetical') {
     return /^\([^\n]*\)$/.test(text.trim()) ? ['', ''] : ['(', ')'];
   }
-  return FIXED_WRAPPERS[type] || ['!', `[[InkMind ${type}]]`];
+  return FIXED_WRAPPERS[type] || ['!', `[[KinoMind ${type}]]`];
 }
 
 export function encodePair(value) {
@@ -53,10 +53,10 @@ export function encodePair(value) {
 // JSON. Compare both encodings exactly, without rewriting the author's notes.
 export function matchesMigration(value, fountain) {
   return encodePair(value).fountain === fountain ||
-    (fountain.includes('[[ScriptMind ') && buildPair(value, true).fountain === fountain);
+    ['ScriptMind', 'InkMind'].some(name => fountain.includes(`[[${name} `) && buildPair(value, name).fountain === fountain);
 }
 
-function buildPair(value, legacyMarkers) {
+function buildPair(value, legacyName) {
   const document = normalizeDocument(value);
   const parts = [];
   let length = 0;
@@ -102,7 +102,7 @@ function buildPair(value, legacyMarkers) {
       if (type !== 'note' && !(inDialogue && type === 'dialogue' && emptyLine)) append(prefix);
       if (emptyLine && (type === 'note' || (inDialogue && type === 'dialogue'))) append('  ');
       data.ranges.push(payload(line, inDialogue && type === 'dialogue' ? 'dialogue' : type));
-      if (type !== 'note') append(legacyMarkers ? suffix.replace('[[InkMind ', '[[ScriptMind ') : suffix);
+      if (type !== 'note') append(legacyName ? suffix.replace('[[KinoMind ', `[[${legacyName} `) : suffix);
       if (type !== 'note' || data.ranges.length < lines.length) append('\n');
     }
     if (type === 'note') append(']]\n');
@@ -131,7 +131,7 @@ function metadataObject(metadata) {
   if (typeof metadata !== 'string') return null;
   try {
     const value = JSON.parse(metadata.replace(/^\uFEFF/, ''));
-    return value?.format === FORMAT || value?.format === 'scriptmind-metadata' ? value : null;
+    return [FORMAT, 'inkmind-metadata', 'scriptmind-metadata'].includes(value?.format) ? value : null;
   } catch {
     return null;
   }

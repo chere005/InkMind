@@ -1,10 +1,10 @@
 {
-  "name": "inkmind",
+  "name": "kinomind",
   "version": "0.6.0",
   "private": true,
   "license": "0BSD",
   "description": "A local-first screenplay editor.",
-  "productName": "InkMind",
+  "productName": "KinoMind",
   "main": "src/main/main.cjs",
   "scripts": {
     "build": "node tools/build-renderer.mjs",

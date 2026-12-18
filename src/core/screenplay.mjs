@@ -51,7 +51,7 @@ export function createDocument({ title = '', author = '', blocks = [] } = {}) {
 
 export function normalizeDocument(value) {
   if (!value || value.version !== VERSION || !Array.isArray(value.blocks)) {
-    throw new TypeError('This is not a supported InkMind document.');
+    throw new TypeError('This is not a supported KinoMind document.');
   }
   if ((value.title !== undefined && typeof value.title !== 'string') ||
       (value.author !== undefined && typeof value.author !== 'string')) {
@@ -104,7 +104,7 @@ export function inferBlockType(text, previousType) {
 }
 
 const METADATA_KEY = /^(title|credit|authors?|source|notes|draft date|date|contact|copyright|revision):\s*([^\n]*)$/i;
-const INLINE_MARKER = /^(?:InkMind|ScriptMind) (shot|timestamp|parenthetical|dialogue)$/;
+const INLINE_MARKER = /^(?:KinoMind|InkMind|ScriptMind) (shot|timestamp|parenthetical|dialogue)$/;
 
 function fountainMetadata(lines, fallbackTitle) {
   let cursor = 0;
@@ -257,16 +257,16 @@ function formatFountainBlock(block, inDialogue) {
   if (type === 'character') return `@${text}`;
   if (type === 'transition') return `> ${text}`;
   if (type === 'title') return `> ${text} <`;
-  if (type === 'timestamp') return `> ${text}[[InkMind timestamp]] <`;
-  if (type === 'shot') return `!${text}[[InkMind shot]]`;
+  if (type === 'timestamp') return `> ${text}[[KinoMind timestamp]] <`;
+  if (type === 'shot') return `!${text}[[KinoMind shot]]`;
   if (type === 'note') {
     const escaped = text.replaceAll('\\', '\\\\').replaceAll(']', '\\]').replace(/^$/gm, '  ');
     return `[[${escaped}]]`;
   }
   if (type === 'parenthetical') {
-    return inDialogue ? formatParenthetical(text) : `!${text}[[InkMind parenthetical]]`;
+    return inDialogue ? formatParenthetical(text) : `!${text}[[KinoMind parenthetical]]`;
   }
-  if (!inDialogue) return `!${text}[[InkMind dialogue]]`;
+  if (!inDialogue) return `!${text}[[KinoMind dialogue]]`;
   return text.replace(/^$/gm, '  ');
 }
 

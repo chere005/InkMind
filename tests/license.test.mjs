@@ -7,10 +7,10 @@ import test from 'node:test';
 import { addArchiveLicense, verifyArchiveLicenses } from '../tools/package-mac.mjs';
 
 test('the Mac download includes the app license beside the app and inside it', { skip: process.platform !== 'darwin' }, async t => {
-  const dir = await mkdtemp(join(tmpdir(), 'inkmind-zip-'));
+  const dir = await mkdtemp(join(tmpdir(), 'kinomind-zip-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
-  const app = join(dir, 'InkMind.app');
-  const resources = join('InkMind.app', 'Contents', 'Resources');
+  const app = join(dir, 'KinoMind.app');
+  const resources = join('KinoMind.app', 'Contents', 'Resources');
   const archive = join(dir, 'download.zip.tmp');
   const extracted = join(dir, 'extracted');
   await mkdir(join(dir, resources), { recursive: true });
@@ -21,7 +21,7 @@ test('the Mac download includes the app license beside the app and inside it', {
   await verifyArchiveLicenses(extracted);
   assert.match(await readFile(join(extracted, 'LICENSE.txt'), 'utf8'), /BSD Zero Clause License \(0BSD\)/);
   await writeFile(join(extracted, resources, 'LICENSE.txt'), 'wrong license');
-  await assert.rejects(verifyArchiveLicenses(extracted), /Incorrect InkMind license/);
+  await assert.rejects(verifyArchiveLicenses(extracted), /Incorrect KinoMind license/);
   await rm(join(extracted, 'LICENSE.txt'));
   await assert.rejects(verifyArchiveLicenses(extracted), { code: 'ENOENT' });
 });

@@ -4,7 +4,7 @@ import { fillIcons, icon } from './icons.mjs';
 import { buildPrintHtml } from './print.mjs';
 import { createSample } from './sample.mjs';
 
-const api = window.inkMind;
+const api = window.kinoMind;
 const mac = api.platform === 'darwin';
 const mod = mac ? '⌘' : 'Ctrl+';
 const alt = mac ? '⌥' : 'Alt+';
@@ -102,7 +102,7 @@ function saveStatus(state, label) {
 function updateDocumentTitle() {
   for (const id of ['window-title', 'project-name', 'paper-title']) get(id).textContent = current.title;
   get('paper-author').textContent = current.author || 'Add a byline';
-  document.title = `${current.title} · InkMind`;
+  document.title = `${current.title} · KinoMind`;
 }
 
 function changed() {
@@ -136,7 +136,7 @@ async function flush(force = false) {
       return true;
     } catch (error) {
       const message = messageFor(error);
-      saveConflict = message.startsWith('The Fountain file changed outside InkMind.') ? message : undefined;
+      saveConflict = message.startsWith('The Fountain file changed outside KinoMind.') ? message : undefined;
       if (saveConflict) saveStatus('conflict', 'Reload saved screenplay');
       else saveStatus('error', 'Save failed · Retry');
       notify(message, true);
@@ -420,7 +420,7 @@ async function showLibrary() {
   const token = openDialog('Script library', `
     <div class="library-actions">
       <button type="button" class="primary-button" data-command="new"><span data-icon="plus"></span>New screenplay</button>
-      <button type="button" class="subtle-button" data-command="open" title="Import a Fountain, InkMind, or plain text file"><span data-icon="folder"></span>Import</button>
+      <button type="button" class="subtle-button" data-command="open" title="Import a Fountain, KinoMind, or plain text file"><span data-icon="folder"></span>Import</button>
       <button type="button" class="icon-button" data-command="reveal-library" aria-label="Open library folder" title="Open library folder" data-icon="download"></button>
     </div>
     <input class="library-search" type="search" aria-label="Search script library" placeholder="Search screenplays" autofocus>
@@ -587,7 +587,7 @@ function showExport() {
         <label class="export-choice"><input type="radio" name="format" value="pdf" checked autofocus> PDF</label>
         <label class="export-choice"><input type="radio" name="format" value="fountain"> Fountain</label>
         <label class="export-choice"><input type="radio" name="format" value="fdx"> Final Draft</label>
-        <label class="export-choice"><input type="radio" name="format" value="inkmind"> InkMind pair</label>
+        <label class="export-choice"><input type="radio" name="format" value="kinomind"> KinoMind pair</label>
       </div>
       <div class="export-options">
         <label><input name="cover" type="checkbox" checked> Include title page</label>
@@ -601,7 +601,7 @@ function showExport() {
     pdf: 'US Letter screenplay PDF.',
     fountain: 'Standalone plain-text screenplay with writer’s notes.',
     fdx: 'Editable screenplay for Final Draft and compatible apps.',
-    inkmind: 'A Fountain screenplay and its InkMind metadata file. Keep the files together.',
+    kinomind: 'A Fountain screenplay and its KinoMind metadata file. Keep the files together.',
   };
   const form = formHandler(async (data, formElement) => {
     const format = String(data.get('format'));
@@ -615,13 +615,13 @@ function showExport() {
     if (token !== dialogVersion || !dialog.open) return;
     if (result.canceled) { status.textContent = ''; return; }
     closeDialog();
-    notify(`Exported ${{ pdf: 'PDF', fountain: 'Fountain', fdx: 'Final Draft', inkmind: 'InkMind pair' }[format]}`, false, result.path);
+    notify(`Exported ${{ pdf: 'PDF', fountain: 'Fountain', fdx: 'Final Draft', kinomind: 'KinoMind pair' }[format]}`, false, result.path);
   });
   form.addEventListener('change', () => {
     const format = new FormData(form).get('format');
     form.querySelector('.export-options').hidden = format !== 'pdf';
     get('export-description').textContent = descriptions[format];
-    get('export-submit').textContent = format === 'inkmind' ? 'Export pair' : 'Export file';
+    get('export-submit').textContent = format === 'kinomind' ? 'Export pair' : 'Export file';
   });
 }
 

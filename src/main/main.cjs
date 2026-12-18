@@ -18,16 +18,16 @@ const CONTENT_TYPES = {
   '.woff2': 'font/woff2', '.ico': 'image/x-icon',
 };
 const MAC = process.platform === 'darwin';
-const TEST_ROOT = process.env.INK_MIND_TEST_ROOT;
-const HIDDEN = process.env.INK_MIND_TEST_HIDDEN === '1';
+const TEST_ROOT = process.env.KINO_MIND_TEST_ROOT;
+const HIDDEN = process.env.KINO_MIND_TEST_HIDDEN === '1';
 
-if (HIDDEN && !TEST_ROOT) throw new Error('Hidden InkMind sessions require a disposable test directory.');
-if (TEST_ROOT && !path.isAbsolute(TEST_ROOT)) throw new Error('The InkMind test directory must be absolute.');
+if (HIDDEN && !TEST_ROOT) throw new Error('Hidden KinoMind sessions require a disposable test directory.');
+if (TEST_ROOT && !path.isAbsolute(TEST_ROOT)) throw new Error('The KinoMind test directory must be absolute.');
 
-app.setName('InkMind');
-// Keep using the existing profile on upgraded installations.
-const oldProfile = path.join(app.getPath('appData'), 'ScriptMind');
-if (!TEST_ROOT && existsSync(oldProfile)) {
+app.setName('KinoMind');
+// Keep using the existing profile on upgraded installations (named ScriptMind or InkMind before).
+const oldProfile = ['ScriptMind', 'InkMind'].map(name => path.join(app.getPath('appData'), name)).find(existsSync);
+if (!TEST_ROOT && oldProfile) {
   app.setPath('userData', oldProfile);
   app.setPath('sessionData', oldProfile);
 }
@@ -80,7 +80,7 @@ function registerEditorSession() {
 
 function setupMenu() {
   function command(label, accelerator, value) {
-    return { label, accelerator, click: () => mainWindow?.webContents.send('inkmind:command', value) };
+    return { label, accelerator, click: () => mainWindow?.webContents.send('kinomind:command', value) };
   }
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     ...(MAC ? [{ role: 'appMenu' }] : []),
@@ -124,9 +124,9 @@ function interceptClose(event) {
     try {
       if (TEST_ROOT) { finishClose(true); return; }
       const { response } = await dialog.showMessageBox(mainWindow, {
-        type: 'warning', message: 'InkMind is still waiting for the last save.',
+        type: 'warning', message: 'KinoMind is still waiting for the last save.',
         detail: 'Keep the editor open to give the save more time. Closing now may lose your latest changes.',
-        buttons: ['Keep Open', 'Close InkMind'], defaultId: 0, cancelId: 0,
+        buttons: ['Keep Open', 'Close KinoMind'], defaultId: 0, cancelId: 0,
       });
       if (closeRequest?.id === id) finishClose(response === 1);
     } catch {
@@ -134,14 +134,14 @@ function interceptClose(event) {
     }
   }, 10_000);
   closeRequest = { id, timer };
-  mainWindow.webContents.send('inkmind:before-close', id);
+  mainWindow.webContents.send('kinomind:before-close', id);
 }
 
 function openWindow() {
   if (mainWindow) return mainWindow;
   const icon = path.join(APP_ROOT, 'assets/icons/desktop/icon.png');
   const window = new BrowserWindow({
-    title: 'InkMind', width: 1420, height: 920, minWidth: 830, minHeight: 580,
+    title: 'KinoMind', width: 1420, height: 920, minWidth: 830, minHeight: 580,
     show: false, autoHideMenuBar: !MAC,
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#27242b' : '#eae5e5',
     ...(existsSync(icon) && { icon }),
@@ -166,7 +166,7 @@ function openWindow() {
   window.once('ready-to-show', () => { if (!HIDDEN) window.show(); });
   window.loadURL(EDITOR_URL).catch(error => {
     if (!window.isDestroyed()) {
-      if (!TEST_ROOT) dialog.showErrorBox('InkMind could not start', error.message);
+      if (!TEST_ROOT) dialog.showErrorBox('KinoMind could not start', error.message);
       app.exit(1);
     }
   });
@@ -179,9 +179,8 @@ async function start() {
   const pair = await import('../core/fountain-pair.mjs');
   if (HIDDEN && MAC) app.dock.hide();
   const documentsPath = app.getPath('documents');
-  const oldLibrary = path.join(documentsPath, 'ScriptMind');
-  const libraryPath = TEST_ROOT ? path.join(TEST_ROOT, 'Library')
-    : existsSync(oldLibrary) ? oldLibrary : path.join(documentsPath, 'InkMind');
+  const oldLibrary = ['ScriptMind', 'InkMind'].map(name => path.join(documentsPath, name)).find(existsSync);
+  const libraryPath = TEST_ROOT ? path.join(TEST_ROOT, 'Library') : oldLibrary || path.join(documentsPath, 'KinoMind');
   const library = createStore(libraryPath, { ...core, ...pair });
   const io = createDocumentIO({ getWindow: () => mainWindow, library, core, documentsPath, testing: Boolean(TEST_ROOT) });
   const handlers = {
@@ -197,15 +196,15 @@ async function start() {
     },
   };
   for (const [command, run] of Object.entries(handlers)) {
-    ipcMain.handle(`inkmind:${command}`, (event, ...args) => {
-      if (!editorFrame(event)) throw new Error('The InkMind editor is required.');
+    ipcMain.handle(`kinomind:${command}`, (event, ...args) => {
+      if (!editorFrame(event)) throw new Error('The KinoMind editor is required.');
       return run(...args);
     });
   }
-  ipcMain.on('inkmind:listening-for-close', event => {
+  ipcMain.on('kinomind:listening-for-close', event => {
     if (editorFrame(event)) rendererListensForClose = true;
   });
-  ipcMain.on('inkmind:ready-to-close', (event, id, ok) => {
+  ipcMain.on('kinomind:ready-to-close', (event, id, ok) => {
     if (editorFrame(event) && closeRequest?.id === id) finishClose(ok === true);
   });
   registerEditorSession();
@@ -223,7 +222,7 @@ if (TEST_ROOT || app.requestSingleInstanceLock()) {
   app.on('before-quit', () => { quitting = true; });
   app.on('window-all-closed', () => { if (!MAC || TEST_ROOT) app.quit(); });
   app.whenReady().then(start).catch(error => {
-    if (!TEST_ROOT) dialog.showErrorBox('InkMind could not start', error.message);
+    if (!TEST_ROOT) dialog.showErrorBox('KinoMind could not start', error.message);
     else console.error(error);
     app.exit(1);
   });

@@ -9,7 +9,7 @@ const { createStore, safeFilename } = require('../src/main/storage.cjs');
 const { mkdtemp, readFile, readdir, rm, writeFile } = fs;
 
 async function fixture(t) {
-  const root = await mkdtemp(path.join(process.env.INK_MIND_FIXTURES || tmpdir(), 'inkmind-library-'));
+  const root = await mkdtemp(path.join(process.env.KINO_MIND_FIXTURES || tmpdir(), 'kinomind-library-'));
   t.after(() => rm(root, { force: true, recursive: true }));
   const core = await import('../src/core/screenplay.mjs');
   const pair = await import('../src/core/fountain-pair.mjs');
@@ -129,14 +129,14 @@ test('an interrupted ScriptMind migration keeps IDs, blank elements and literal 
   const { open, document, active, backup, encodePair, matchesMigration } = await fixture(t);
   const library = open();
   await library.ensureLibrary();
-  document.blocks.find(block => block.type === 'note').text = 'InkMind shot';
+  document.blocks.find(block => block.type === 'note').text = 'KinoMind shot';
   const original = JSON.stringify(document);
   const prior = encodePair(document).fountain
-    .replace('[[InkMind timestamp]]', '[[ScriptMind timestamp]]')
-    .replace('[[InkMind shot]]', '[[ScriptMind shot]]');
+    .replace('[[KinoMind timestamp]]', '[[ScriptMind timestamp]]')
+    .replace('[[KinoMind shot]]', '[[ScriptMind shot]]');
   await writeFile(active.metadata, original);
   await writeFile(active.fountain, prior);
-  assert.equal(matchesMigration(document, prior.replace('[[InkMind shot]]', '[[ScriptMind shot]]')), false);
+  assert.equal(matchesMigration(document, prior.replace('[[KinoMind shot]]', '[[ScriptMind shot]]')), false);
   assert.deepEqual(await library.load(document.id), document);
   assert.deepEqual(await pairContents(active), encodePair(document));
   assert.equal(await readFile(backup.metadata.replace(/\.scpm$/, '.legacy.scriptmind'), 'utf8'), original);
@@ -150,7 +150,7 @@ test('external Fountain edits stay authoritative even with stale or missing comp
   const oldSource = await readFile(active.fountain, 'utf8');
   const newSource = oldSource.replace('The Crossing', 'Edited in a text editor');
   await writeFile(active.fountain, newSource);
-  await assert.rejects(library.save(changeTitle(document, 'Unsaved edits')), /changed outside InkMind/);
+  await assert.rejects(library.save(changeTitle(document, 'Unsaved edits')), /changed outside KinoMind/);
   assert.equal(await readFile(active.fountain, 'utf8'), newSource);
 
   const reopened = await library.load(document.id);

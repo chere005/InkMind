@@ -7,9 +7,9 @@ import { createPackage } from '@electron/asar';
 import { verifyAppPayload } from '../tools/package-mac.mjs';
 
 test('a merged Mac app requires its main process, preload and populated renderer', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'inkmind-asar-'));
+  const root = await mkdtemp(join(tmpdir(), 'kinomind-asar-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const app = join(root, 'InkMind.app');
+  const app = join(root, 'KinoMind.app');
   const archive = join(app, 'Contents/Resources/app.asar');
   const source = join(root, 'source');
   for (const dir of ['src/main', 'src/renderer']) await mkdir(join(source, dir), { recursive: true });

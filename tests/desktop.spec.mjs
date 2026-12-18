@@ -11,7 +11,7 @@ let runtime;
 let executablePath;
 test.beforeAll(async () => {
   if (process.platform !== 'darwin') return;
-  runtime = await mkdtemp(join(tmpdir(), 'inkmind-agent-'));
+  runtime = await mkdtemp(join(tmpdir(), 'kinomind-agent-'));
   executablePath = hiddenMacExecutable(createRequire(import.meta.url)('electron'), runtime);
 });
 test.afterAll(async () => {
@@ -24,8 +24,8 @@ async function start(root, extraEnvironment = {}) {
     executablePath,
     env: {
       ...process.env,
-      INK_MIND_TEST_ROOT: root,
-      INK_MIND_TEST_HIDDEN: '1',
+      KINO_MIND_TEST_ROOT: root,
+      KINO_MIND_TEST_HIDDEN: '1',
       ...extraEnvironment,
     },
   });
@@ -40,7 +40,7 @@ async function start(root, extraEnvironment = {}) {
 }
 
 async function withApp(callback, extraEnvironment = {}) {
-  const root = await mkdtemp(join(process.env.INK_MIND_FIXTURES || tmpdir(), 'inkmind-desktop-'));
+  const root = await mkdtemp(join(process.env.KINO_MIND_FIXTURES || tmpdir(), 'kinomind-desktop-'));
   let app;
   try {
     const extra = typeof extraEnvironment === 'function' ? await extraEnvironment(root) : extraEnvironment;
@@ -62,18 +62,18 @@ async function makeScript(window, title) {
 }
 
 async function setImportFixture(app, file) {
-  await app.evaluate((_electron, filename) => { process.env.INK_MIND_TEST_IMPORT = filename; }, file);
+  await app.evaluate((_electron, filename) => { process.env.KINO_MIND_TEST_IMPORT = filename; }, file);
 }
 
 async function capture(window, name) {
-  const directory = process.env.INK_MIND_REVIEW_DIR;
+  const directory = process.env.KINO_MIND_REVIEW_DIR;
   if (!directory) return;
   await mkdir(directory, { recursive: true });
   await window.screenshot({ path: join(directory, `${name}.png`) });
 }
 
 async function captureThemes(window, name) {
-  if (!process.env.INK_MIND_REVIEW_DIR) return;
+  if (!process.env.KINO_MIND_REVIEW_DIR) return;
   const initial = await window.locator('html').getAttribute('data-theme');
   for (const theme of ['dark', 'light']) {
     await window.evaluate(value => { document.documentElement.dataset.theme = value; }, theme);
@@ -83,14 +83,14 @@ async function captureThemes(window, name) {
 }
 
 test('writing, recovery after closing, and reloading an externally changed Fountain file', async () => {
-  const root = await mkdtemp(join(process.env.INK_MIND_FIXTURES || tmpdir(), 'inkmind-desktop-'));
+  const root = await mkdtemp(join(process.env.KINO_MIND_FIXTURES || tmpdir(), 'kinomind-desktop-'));
   let app;
   try {
     const first = await start(root);
     app = first.app;
     const { window } = first;
     expect(window.url()).toMatch(/^scriptmind:\/\/app\//);
-    await expect(window.locator('.brand')).toContainText('InkMind');
+    await expect(window.locator('.brand')).toContainText('KinoMind');
     const editor = window.getByRole('textbox', { name: 'Screenplay editor' });
     await expect(window.getByRole('heading', { name: 'The Quiet Hour' })).toBeVisible();
     await capture(window, 'dark-workspace');
@@ -160,7 +160,7 @@ test('writing, recovery after closing, and reloading an externally changed Fount
     const sidecar = draft.file.replace(/\.fountain$/, '.scpm');
     expect(await readFile(join(screenplays, sidecar), 'utf8')).not.toContain('The station clock is still running.');
 
-    const second = await start(root, { INK_MIND_TEST_EXPORT_DIR: join(root, 'Conflicted Export') });
+    const second = await start(root, { KINO_MIND_TEST_EXPORT_DIR: join(root, 'Conflicted Export') });
     app = second.app;
     const reopenedEditor = second.window.getByRole('textbox', { name: 'Screenplay editor' });
     await expect(second.window.getByRole('heading', { name: 'Last Train' })).toBeVisible();
@@ -273,14 +273,14 @@ test('scene builder, notes, timestamps, and portable exports', async () => {
     await rm(fountain);
 
     await window.getByRole('button', { name: 'Export', exact: true }).click();
-    await window.getByRole('radio', { name: 'InkMind pair', exact: true }).check();
-    await captureThemes(window, 'export-inkmind-pair');
+    await window.getByRole('radio', { name: 'KinoMind pair', exact: true }).check();
+    await captureThemes(window, 'export-kinomind-pair');
     await window.getByRole('button', { name: 'Export pair', exact: true }).click();
     await expect(window.getByRole('dialog')).toBeHidden();
     const source = await readFile(fountain, 'utf8');
     expect(source).toContain('EXT. LIGHTHOUSE – DUSK');
     expect(source).toContain('A bright orange light fills the horizon.');
-    expect(source).toMatch(/00:04:12\s*\[\[InkMind timestamp\]\]/);
+    expect(source).toMatch(/00:04:12\s*\[\[KinoMind timestamp\]\]/);
     expect(source).toContain(`[[${noteText}]]`);
     const companion = await readFile(metadata, 'utf8');
     expect(companion).not.toContain('A bright orange light fills the horizon.');
@@ -297,7 +297,7 @@ test('scene builder, notes, timestamps, and portable exports', async () => {
       await expect(editor.locator('[data-type="note"]')).toHaveText(noteText);
       await expect(editor.locator('[data-type="note"]')).toHaveAttribute('data-block-id', noteId);
     }
-  }, root => ({ INK_MIND_TEST_EXPORT_DIR: join(root, 'Exports') }));
+  }, root => ({ KINO_MIND_TEST_EXPORT_DIR: join(root, 'Exports') }));
 });
 
 test('import a long Fountain draft, navigate, and move a script to Recently Deleted', async () => {
@@ -336,6 +336,6 @@ test('import a long Fountain draft, navigate, and move a script to Recently Dele
       'RILEY\nThe second tunnel is the one we have to take.',
     ].join('\n\n')).join('\n\n');
     await writeFile(fixture, `Title: The Observatory Along the Northern Ridge\nAuthor: Test Writer\n\n${scenes}\n`);
-    return { INK_MIND_TEST_IMPORT: fixture };
+    return { KINO_MIND_TEST_IMPORT: fixture };
   });
 });

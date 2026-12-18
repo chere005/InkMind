@@ -28,9 +28,9 @@ export function addArchiveLicense(archive) {
 
 export async function verifyArchiveLicenses(directory) {
   const expected = await readFile(appLicense);
-  for (const folder of [directory, join(directory, 'InkMind.app', 'Contents', 'Resources')]) {
+  for (const folder of [directory, join(directory, 'KinoMind.app', 'Contents', 'Resources')]) {
     const file = join(folder, basename(appLicense));
-    if (!(await readFile(file)).equals(expected)) throw new Error(`Incorrect InkMind license in ${file}`);
+    if (!(await readFile(file)).equals(expected)) throw new Error(`Incorrect KinoMind license in ${file}`);
   }
 }
 
@@ -39,7 +39,7 @@ export function verifyAppPayload(app) {
   const archive = join(app, 'Contents/Resources/app.asar');
   try {
     const manifest = JSON.parse(extractFile(archive, 'package.json'));
-    if (manifest.main !== 'src/main/main.cjs') throw new Error('Unexpected InkMind entry point.');
+    if (manifest.main !== 'src/main/main.cjs') throw new Error('Unexpected KinoMind entry point.');
     for (const file of [manifest.main, 'src/main/preload.cjs', 'src/renderer/index.html', 'src/renderer/bundle.js']) {
       if (!extractFile(archive, file).length) throw new Error(`Empty app.asar entry: ${file}`);
     }
@@ -50,7 +50,7 @@ export function verifyAppPayload(app) {
 
 export function verifyUniversalApp(app) {
   verifyAppPayload(app);
-  for (const binary of ['MacOS/InkMind', 'Frameworks/Electron Framework.framework/Electron Framework']) {
+  for (const binary of ['MacOS/KinoMind', 'Frameworks/Electron Framework.framework/Electron Framework']) {
     execFileSync('lipo', [join(app, 'Contents', binary), '-verify_arch', ...macArchitectures]);
   }
 }
@@ -59,7 +59,7 @@ export async function packageMac({ out = join(root, 'dist'), identity = '-', key
   const release = identity !== '-';
   const [output] = await packager({
     dir: root,
-    name: 'InkMind',
+    name: 'KinoMind',
     platform: 'darwin',
     arch: 'universal',
     download: { cacheRoot: process.env.electron_config_cache },
@@ -76,7 +76,7 @@ export async function packageMac({ out = join(root, 'dist'), identity = '-', key
       /^\/assets\/icons\/(?:ios|android|web)(?:\/|$)/,
     ],
   });
-  const app = join(output, 'InkMind.app');
+  const app = join(output, 'KinoMind.app');
   verifyUniversalApp(app);
   await sign({
     app, identity, keychain,
@@ -104,14 +104,14 @@ export async function smokeMac(app) {
 }
 
 async function smokeArchitecture(app, architecture) {
-  const runtime = await mkdtemp(join(tmpdir(), 'inkmind-package-'));
-  const profile = await mkdtemp(join(process.env.INK_MIND_FIXTURES || tmpdir(), 'inkmind-profile-'));
+  const runtime = await mkdtemp(join(tmpdir(), 'kinomind-package-'));
+  const profile = await mkdtemp(join(process.env.KINO_MIND_FIXTURES || tmpdir(), 'kinomind-profile-'));
   let running;
   try {
     running = await electron.launch({
-      executablePath: hiddenMacExecutable(join(app, 'Contents/MacOS/InkMind'), runtime, architecture),
+      executablePath: hiddenMacExecutable(join(app, 'Contents/MacOS/KinoMind'), runtime, architecture),
       cwd: profile,
-      env: { ...process.env, INK_MIND_TEST_ROOT: profile, INK_MIND_TEST_HIDDEN: '1' },
+      env: { ...process.env, KINO_MIND_TEST_ROOT: profile, KINO_MIND_TEST_HIDDEN: '1' },
       timeout: 180_000,
     });
     const window = await running.firstWindow({ timeout: 15_000 });
@@ -119,7 +119,7 @@ async function smokeArchitecture(app, architecture) {
     await window.getByRole('textbox', { name: 'Screenplay editor' }).waitFor({ timeout: 10_000 });
     const arch = await running.evaluate(() => process.arch);
     if (arch !== (architecture === 'x86_64' ? 'x64' : 'arm64')) throw new Error(`Unexpected runtime architecture: ${arch}`);
-    console.log(`Packaged InkMind loaded the sample in a hidden ${arch} window.`);
+    console.log(`Packaged KinoMind loaded the sample in a hidden ${arch} window.`);
   } finally {
     try { if (running) await running.close(); }
     finally {
