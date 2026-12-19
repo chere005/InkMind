@@ -53,7 +53,7 @@ export function encodePair(value) {
 // JSON. Compare both encodings exactly, without rewriting the author's notes.
 export function matchesMigration(value, fountain) {
   return encodePair(value).fountain === fountain ||
-    ['ScriptMind', 'InkMind'].some(name => fountain.includes(`[[${name} `) && buildPair(value, name).fountain === fountain);
+    fountain.includes('[[ScriptMind ') && buildPair(value, 'ScriptMind').fountain === fountain;
 }
 
 function buildPair(value, legacyName) {
@@ -131,7 +131,7 @@ function metadataObject(metadata) {
   if (typeof metadata !== 'string') return null;
   try {
     const value = JSON.parse(metadata.replace(/^\uFEFF/, ''));
-    return [FORMAT, 'inkmind-metadata', 'scriptmind-metadata'].includes(value?.format) ? value : null;
+    return [FORMAT, 'scriptmind-metadata'].includes(value?.format) ? value : null;
   } catch {
     return null;
   }

@@ -104,7 +104,7 @@ export function inferBlockType(text, previousType) {
 }
 
 const METADATA_KEY = /^(title|credit|authors?|source|notes|draft date|date|contact|copyright|revision):\s*([^\n]*)$/i;
-const INLINE_MARKER = /^(?:KinoMind|InkMind|ScriptMind) (shot|timestamp|parenthetical|dialogue)$/;
+const INLINE_MARKER = /^(?:KinoMind|ScriptMind) (shot|timestamp|parenthetical|dialogue)$/;
 
 function fountainMetadata(lines, fallbackTitle) {
   let cursor = 0;

@@ -24,7 +24,7 @@ Open a screenplay from the project name in the title bar. A first-run sample sho
 
 ## Files and sharing
 
-Existing ScriptMind and InkMind installations keep their original library and profile. New Fountain markers and metadata use KinoMind. Existing ScriptMind and InkMind markers, sidecars and single-file drafts still open. On new installations drafts autosave in `~/Documents/KinoMind/Screenplays`. Each draft has a plain-text `.fountain` file containing the screenplay and its Fountain notes. The matching `.scpm` file contains editor metadata such as element IDs and formatting details. The footer shows when a save has finished and lets you retry it. Workspace preferences live in Application Support.
+Existing ScriptMind installations keep their original library and profile. New Fountain markers and metadata use KinoMind. Existing ScriptMind markers, sidecars and single-file drafts still open. On new installations drafts autosave in `~/Documents/KinoMind/Screenplays`. Each draft has a plain-text `.fountain` file containing the screenplay and its Fountain notes. The matching `.scpm` file contains editor metadata such as element IDs and formatting details. The footer shows when a save has finished and lets you retry it. Workspace preferences live in Application Support.
 
 When an open Fountain file changes in another editor, KinoMind pauses autosave and offers **Reload saved screenplay**. Export a copy first to keep any unsaved edits you made in KinoMind.
 

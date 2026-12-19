@@ -8,7 +8,7 @@ const EXTENSION = '.scpm';
 // The companion's name before 0.4.0. Still read; a library draft is renamed to .scpm when it is next saved.
 const LEGACY_EXTENSION = '.scriptmind';
 const FOUNTAIN_EXTENSION = '.fountain';
-const METADATA_FORMATS = new Set(['kinomind-metadata', 'inkmind-metadata', 'scriptmind-metadata']);
+const METADATA_FORMATS = new Set(['kinomind-metadata', 'scriptmind-metadata']);
 const MAX_DOCUMENT_BYTES = 32 * 1024 * 1024;
 const DOCUMENT_ID = /^[A-Za-z0-9_-]{1,128}$/;
 

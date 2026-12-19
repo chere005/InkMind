@@ -97,6 +97,8 @@
       "runAfterFinish": true,
       "deleteAppDataOnUninstall": false,
       "shortcutName": "KinoMind",
+      "menuCategory": "MindSuite",
+      "include": "installer-start-menu.nsh",
       "license": "LICENSE.txt"
     },
     "publish": [

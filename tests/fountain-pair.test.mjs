@@ -47,15 +47,11 @@ test('KinoMind accepts original ScriptMind sidecars and standalone Fountain mark
   assert.equal(encodePair(imported).fountain.includes('ScriptMind'), false);
 });
 
-test('KinoMind accepts InkMind sidecars, markers and interrupted migrations', () => {
+test('KinoMind accepts interrupted ScriptMind migrations', () => {
   const draft = screenplay([['shot', 'WIDE'], ['action', 'A door opens.']]);
   const { fountain, metadata } = encodePair(draft);
-  assert.deepEqual(decodePair(fountain, metadata.replace('kinomind-metadata', 'inkmind-metadata')), draft);
-  assert.equal(isPairMetadata(metadata.replace('kinomind-metadata', 'inkmind-metadata')), true);
-  const imported = decodePair('!CLOSE UP[[InkMind shot]]\n\n> 00:01[[InkMind timestamp]] <');
-  assert.deepEqual(blocks(imported), [['shot', 'CLOSE UP'], ['timestamp', '00:01']]);
-  assert.equal(encodePair(imported).fountain.includes('InkMind'), false);
-  assert.equal(matchesMigration(draft, fountain.replace('[[KinoMind shot]]', '[[InkMind shot]]')), true);
+  assert.equal(isPairMetadata(metadata.replace('kinomind-metadata', 'scriptmind-metadata')), true);
+  assert.equal(matchesMigration(draft, fountain.replace('[[KinoMind shot]]', '[[ScriptMind shot]]')), true);
 });
 
 test('valid sidecars restore empty blocks, multiline groups, whitespace and literal Fountain syntax', () => {

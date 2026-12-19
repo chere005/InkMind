@@ -26,8 +26,8 @@ if (HIDDEN && !TEST_ROOT) throw new Error('Hidden KinoMind sessions require a di
 if (TEST_ROOT && !path.isAbsolute(TEST_ROOT)) throw new Error('The KinoMind test directory must be absolute.');
 
 app.setName('KinoMind');
-// Keep using the existing profile on upgraded installations (named ScriptMind or InkMind before).
-const oldProfile = ['ScriptMind', 'InkMind'].map(name => path.join(app.getPath('appData'), name)).find(existsSync);
+// Keep using the existing profile on upgraded installations (named ScriptMind before).
+const oldProfile = [path.join(app.getPath('appData'), 'ScriptMind')].find(existsSync);
 if (!TEST_ROOT && oldProfile) {
   app.setPath('userData', oldProfile);
   app.setPath('sessionData', oldProfile);
@@ -200,7 +200,7 @@ async function start() {
   const pair = await import('../core/fountain-pair.mjs');
   if (HIDDEN && MAC) app.dock.hide();
   const documentsPath = app.getPath('documents');
-  const oldLibrary = ['ScriptMind', 'InkMind'].map(name => path.join(documentsPath, name)).find(existsSync);
+  const oldLibrary = [path.join(documentsPath, 'ScriptMind')].find(existsSync);
   const libraryPath = TEST_ROOT ? path.join(TEST_ROOT, 'Library') : oldLibrary || path.join(documentsPath, 'KinoMind');
   const library = createStore(libraryPath, { ...core, ...pair });
   const io = createDocumentIO({ getWindow: () => mainWindow, library, core, documentsPath, testing: Boolean(TEST_ROOT) });
