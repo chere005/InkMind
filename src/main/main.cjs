@@ -6,6 +6,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { createDocumentIO } = require('./document-io.cjs');
 const { createStore } = require('./storage.cjs');
+const { createUpdater, updateEligibility, macDeveloperId } = require('./updater.cjs');
 
 const APP_ROOT = path.resolve(__dirname, '../..');
 // Keep the existing origin so upgraded profiles retain localStorage preferences.
@@ -41,6 +42,7 @@ if (TEST_ROOT) {
 }
 
 let mainWindow;
+let updater;
 let quitting = false;
 let closeApproved = false;
 let rendererListensForClose = false;
@@ -98,7 +100,12 @@ function setupMenu() {
     ] },
     { label: 'View', submenu: [{ role: 'togglefullscreen' }] },
     ...(MAC ? [{ role: 'windowMenu' }] : []),
-    { role: 'help', submenu: [command('Keyboard Shortcuts', 'CmdOrCtrl+/', 'shortcuts')] },
+    { role: 'help', submenu: [
+      command('Keyboard Shortcuts', 'CmdOrCtrl+/', 'shortcuts'),
+      { type: 'separator' },
+      { label: 'Check for Updates…', click: () => { void updater?.check({ manual: true }); } },
+      { label: 'Check for Updates Automatically', type: 'checkbox', checked: updater?.isAutomatic() ?? true, enabled: Boolean(updater?.isSupported()), click: item => updater?.setAutomatic(item.checked) },
+    ] },
   ]));
 }
 
@@ -174,6 +181,20 @@ function openWindow() {
   return window;
 }
 
+function startUpdates() {
+  const bundle = MAC ? path.resolve(process.execPath, '../../..') : '';
+  const eligibility = updateEligibility({
+    platform: process.platform, arch: process.arch, packaged: app.isPackaged, testing: Boolean(TEST_ROOT),
+    hasFeedFile: app.isPackaged && existsSync(path.join(process.resourcesPath, 'app-update.yml')),
+    bundle, developerId: MAC && app.isPackaged ? macDeveloperId(bundle) : false,
+  });
+  updater = createUpdater({
+    app, dialog, getWindow: () => mainWindow, eligibility,
+    log: message => { void fs.appendFile(path.join(app.getPath('userData'), 'updates.log'), `${new Date().toISOString()} ${message}\n`).catch(() => {}); },
+  });
+  updater.start();
+}
+
 async function start() {
   const core = await import('../core/screenplay.mjs');
   const pair = await import('../core/fountain-pair.mjs');
@@ -208,6 +229,7 @@ async function start() {
     if (editorFrame(event) && closeRequest?.id === id) finishClose(ok === true);
   });
   registerEditorSession();
+  startUpdates();
   setupMenu();
   openWindow();
   app.on('activate', () => { if (!mainWindow) openWindow(); });
@@ -220,6 +242,7 @@ if (TEST_ROOT || app.requestSingleInstanceLock()) {
     mainWindow.focus();
   });
   app.on('before-quit', () => { quitting = true; });
+  app.on('will-quit', () => updater?.dispose());
   app.on('window-all-closed', () => { if (!MAC || TEST_ROOT) app.quit(); });
   app.whenReady().then(start).catch(error => {
     if (!TEST_ROOT) dialog.showErrorBox('KinoMind could not start', error.message);

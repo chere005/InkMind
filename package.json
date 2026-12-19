@@ -4,6 +4,7 @@
   "private": true,
   "license": "0BSD",
   "description": "A local-first screenplay editor.",
+  "author": "Sean Cheren",
   "productName": "KinoMind",
   "main": "src/main/main.cjs",
   "scripts": {
@@ -15,7 +16,10 @@
     "preflight": "npm test && npm run test:desktop",
     "package:mac": "sh tools/heavy-run.sh npm run mac:build",
     "mac:build": "npm run build && node tools/package-mac.mjs",
-    "release:mac": "node tools/release-mac.mjs"
+    "release:mac": "node tools/release-mac.mjs",
+    "package:win": "npm run build && node tools/release-win.mjs",
+    "release:win": "node tools/release-win.mjs --check && npm test && npm run package:win",
+    "publish:win": "node tools/release-win.mjs --upload"
   },
   "devDependencies": {
     "@electron/asar": "4.3.4",
@@ -23,6 +27,7 @@
     "@electron/packager": "20.3.1",
     "@playwright/test": "1.65.2",
     "electron": "45.6.1",
+    "electron-builder": "26.18.0",
     "esbuild": "0.28.2",
     "prosemirror-commands": "1.7.2",
     "prosemirror-history": "1.5.2",
@@ -33,5 +38,73 @@
   },
   "engines": {
     "node": ">=22.12.0"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.12"
+  },
+  "build": {
+    "appId": "net.mindsuite.kinomind",
+    "productName": "KinoMind",
+    "copyright": "Copyright (c) Sean Cheren",
+    "directories": {
+      "output": "dist/installer",
+      "buildResources": "build"
+    },
+    "artifactName": "KinoMind-${version}-win-x64-setup.${ext}",
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "!assets/icons/ios",
+      "!assets/icons/android",
+      "!assets/icons/web",
+      "!assets/icons/desktop/icon.icns",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "LICENSE.txt",
+        "to": "LICENSE.txt"
+      },
+      {
+        "from": "COPYRIGHT.txt",
+        "to": "COPYRIGHT.txt"
+      },
+      {
+        "from": "dist/RENDERER-LICENSES.txt",
+        "to": "RENDERER-LICENSES.txt"
+      },
+      {
+        "from": "dist/RUNTIME-LICENSES.txt",
+        "to": "RUNTIME-LICENSES.txt"
+      }
+    ],
+    "win": {
+      "icon": "assets/icons/desktop/icon.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "signExecutable": false,
+      "forceCodeSigning": false
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "shortcutName": "KinoMind",
+      "license": "LICENSE.txt"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "chere005",
+        "repo": "KinoMind"
+      }
+    ]
   }
 }

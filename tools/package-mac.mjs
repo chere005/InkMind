@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
@@ -16,7 +17,16 @@ const licenseFiles = [
   appLicense,
   join(root, 'COPYRIGHT.txt'),
   join(root, 'dist/RENDERER-LICENSES.txt'),
+  join(root, 'dist/RUNTIME-LICENSES.txt'),
   ...['LICENSE', 'LICENSES.chromium.html'].map(file => join(electronFiles, file)),
+];
+// electron-updater reads this feed location from the app's resources; it is packaged beside the licenses.
+export const updateFeedFile = join(root, 'build/app-update.yml');
+// Everything outside these is left out of the app; node_modules stays so the runtime dependencies (electron-updater) ship,
+// and the packager prunes the development ones.
+export const packagerIgnore = [
+  /^\/(?!assets(?:\/|$)|src(?:\/|$)|node_modules(?:\/|$)|package\.json$|LICENSE$)/,
+  /^\/assets\/icons\/(?:ios|android|web)(?:\/|$)/,
 ];
 export const macArchitectures = ['arm64', 'x86_64'];
 export const macEntitlements = join(root, 'tools/entitlements.mac.plist');
@@ -42,12 +52,13 @@ export function verifyAppPayload(app) {
   try {
     const manifest = JSON.parse(extractFile(archive, 'package.json'));
     if (manifest.main !== 'src/main/main.cjs') throw new Error('Unexpected KinoMind entry point.');
-    for (const file of [manifest.main, 'src/main/preload.cjs', 'src/renderer/index.html', 'src/renderer/bundle.js']) {
+    for (const file of [manifest.main, 'src/main/preload.cjs', 'src/main/updater.cjs', 'src/renderer/index.html', 'src/renderer/bundle.js', 'node_modules/electron-updater/package.json']) {
       if (!extractFile(archive, file).length) throw new Error(`Empty app.asar entry: ${file}`);
     }
   } finally {
     uncache(archive);
   }
+  if (!/^provider:\s*github\s*$/m.test(readFileSync(join(app, 'Contents/Resources/app-update.yml'), 'utf8'))) throw new Error('The app has no GitHub update feed.');
 }
 
 export function verifyUniversalApp(app) {
@@ -72,11 +83,8 @@ export async function packageMac({ out = join(root, 'dist'), identity = '-', key
     appBundleId: 'net.mindsuite.scriptmind',
     appCategoryType: 'public.app-category.productivity',
     icon: join(root, 'assets/icons/desktop/icon.icns'),
-    extraResource: licenseFiles,
-    ignore: [
-      /^\/(?!assets(?:\/|$)|src(?:\/|$)|package\.json$|LICENSE$)/,
-      /^\/assets\/icons\/(?:ios|android|web)(?:\/|$)/,
-    ],
+    extraResource: [...licenseFiles, updateFeedFile],
+    ignore: packagerIgnore,
   });
   const app = join(output, 'KinoMind.app');
   verifyUniversalApp(app);
