@@ -1,6 +1,6 @@
 {
   "name": "kinomind",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "license": "0BSD",
   "description": "A local-first screenplay editor.",
