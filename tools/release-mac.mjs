@@ -7,6 +7,7 @@ import { basename, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { writeFeed, verifyFeed } from './update-feed.mjs';
 import { addArchiveLicense, macArchitectures, macEntitlements, packageMac, smokeMac, timeoutScale, verifyArchiveLicenses, verifyUniversalApp } from './package-mac.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -19,6 +20,8 @@ const asset = join(dist, `KinoMind-${version}-${architecture}`);
 const upload = `${asset}-signed.zip`;
 const archive = `${asset}.zip`;
 const record = `${asset}-notarization.json`;
+// electron-updater's macOS feed, published beside the ZIP as latest-mac.yml.
+const feed = join(dist, 'latest-mac.yml');
 const defaultTeam = '2LGYTL3FSJ';
 const exec = promisify(execFile);
 
@@ -220,8 +223,9 @@ async function finish(state) {
   await zipApp(archive, file => verifyArchive(file, state));
   const digest = await sha256(archive);
   await publishLocalFile(`${archive}.sha256`, file => fs.writeFile(file, `${digest}  ${basename(archive)}\n`));
+  await writeFeed(feed, { version, file: archive });
   await saveRecord({ ...state, stapled: true, gatekeeperAccepted: true, sha256: digest });
-  console.log(`Signed and notarized release verified at ${archive}`);
+  console.log(`Signed and notarized release verified at ${archive}; upload it with ${basename(archive)}.sha256 and latest-mac.yml.`);
 }
 
 async function main() {
@@ -249,7 +253,8 @@ async function main() {
     }
     await verifyNotarizedApp(app, state);
     await verifyArchive(archive, state);
-    console.log('Signed app, staple, Gatekeeper, release ZIP, and checksum verified.');
+    await verifyFeed(await fs.readFile(feed, 'utf8'), { version, file: archive });
+    console.log('Signed app, staple, Gatekeeper, release ZIP, checksum, and latest-mac.yml verified.');
     return;
   }
   await finish(state);

@@ -1,12 +1,17 @@
 # KinoMind
 
-A screenplay writer that is basically just a Fountain file editor. KinoMind is a local-first screenplay editor for Apple silicon and Intel Macs. Its continuous writing surface has a scene and note outline, an element panel, and a focus mode.
+A screenplay writer that is basically just a Fountain file editor. KinoMind is a local-first screenplay editor for Apple silicon and Intel Macs and for 64-bit Windows. Its continuous writing surface has a scene and note outline, an element panel, and a focus mode.
 
 KinoMind was called ScriptMind through 0.5.0.
 
 ## Download
 
-Download the signed universal ZIP, unzip it and move KinoMind to Applications. [KinoMind releases](https://github.com/chere005/KinoMind/releases/latest)
+- **macOS:** download the signed, notarized universal ZIP, unzip it and move KinoMind to Applications.
+- **Windows (64-bit):** run `KinoMind-<version>-win-x64-setup.exe`. It installs for your user only (no administrator), adds a Start menu entry and an uninstall entry in Settings > Apps, and keeps your screenplays when you uninstall. The installer is not code-signed, so Windows SmartScreen may say "Windows protected your PC" on the first run: choose More info, then Run anyway.
+
+[KinoMind releases](https://github.com/chere005/KinoMind/releases/latest)
+
+Installed copies keep themselves current. KinoMind looks for a newer release shortly after it starts and every six hours, downloads it quietly and shows "Update ready: restart". Choose Restart to save and update now, or Later to update the next time you quit. Help > Check for Updates… asks right away, and Help > Check for Updates Automatically turns the background checks off. Development builds, an unzipped copy that is not in Applications, and ad-hoc signed builds never update themselves.
 
 ## Writing
 
@@ -39,6 +44,18 @@ On macOS, `npm run package:mac` creates an ad-hoc-signed universal development a
 
 For a public build, run the preflight and then `npm run release:mac` from a clean committed tree on an Apple Silicon Mac. Set `KINO_MIND_SIGN_IDENTITY` to select a Developer ID Application certificate and `KINO_MIND_NOTARY_PROFILE` to select a notarytool keychain profile. Use `npm run release:mac -- --verify` to check the notarized ZIP and its SHA-256 checksum before publishing them with the matching Git tag.
 
+### Windows installer and updates
+
+On Windows, run `npm ci`, then `npm run package:win` to build `dist/installer/KinoMind-<version>-win-x64-setup.exe`, its `.blockmap`, `.sha256` and `latest.yml` (electron-builder, NSIS, per user). `npm run release:win` runs the configuration check and the unit tests first. `node tools/release-win.mjs --test-name KinoMindInstallTest` builds a throwaway installer with its own product name, app ID and install folder, so it can be installed and uninstalled silently (`/S`) without touching a real KinoMind. No GitHub Actions workflow builds or publishes KinoMind; the Windows PC builds the installer.
+
+Updates use electron-updater against this repository's GitHub releases (`build/app-update.yml` is packaged into both apps; `src/main/updater.cjs` is the shared logic). Windows reads `latest.yml` and checks the installer's SHA-512; macOS reads `latest-mac.yml` and the notarized ZIP, which Squirrel.Mac installs only if it is signed by the same Developer ID.
+
+### Publishing a release
+
+1. On the Mac, `npm run release:mac` (see above) leaves `dist/KinoMind-<version>-universal.zip`, its `.sha256` and `dist/latest-mac.yml`. `npm run release:mac -- --verify` checks all three.
+2. On the Windows PC, from the same commit, `npm run release:win` builds and checks the installer.
+3. Create the draft release for the tag, upload the ZIP, `.sha256` and `latest-mac.yml`, then run `npm run publish:win -- vX.Y.Z` to attach the installer, its `.blockmap`, `.sha256` and `latest.yml` (`latest.yml` goes last). Publish the draft as Latest only when both platforms' files are attached. A release without `latest.yml` or `latest-mac.yml` is simply not offered to that platform.
+
 ## Licensing
 
-KinoMind's original code uses the [BSD Zero Clause License](LICENSE.txt). You can use, change, and redistribute it for any purpose. The ZIP includes the license beside the app. A copy stays in `KinoMind.app/Contents/Resources` with the [copyright notice](COPYRIGHT.txt) and separate licenses for Electron, Chromium, and the dependencies bundled in the editor.
+KinoMind's original code uses the [BSD Zero Clause License](LICENSE.txt). You can use, change, and redistribute it for any purpose. The ZIP includes the license beside the app. A copy stays in `KinoMind.app/Contents/Resources` with the [copyright notice](COPYRIGHT.txt) and separate licenses for Electron, Chromium, and the dependencies bundled in the editor and the app (`RENDERER-LICENSES.txt`, `RUNTIME-LICENSES.txt`).

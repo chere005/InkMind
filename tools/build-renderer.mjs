@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { build } from 'esbuild';
+import { runtimeNotices } from './runtime-notices.mjs';
 
 const outfile = 'src/renderer/bundle.js';
 const { metafile, outputFiles } = await build({
@@ -29,3 +30,4 @@ const banner = `/*! ${noticeText.replaceAll('*/', '* /')}*/\n`;
 await mkdir('dist', { recursive: true });
 await writeFile('dist/RENDERER-LICENSES.txt', noticeText);
 await writeFile(outfile, banner + outputFiles[0].text);
+await writeFile('dist/RUNTIME-LICENSES.txt', await runtimeNotices(process.cwd()));
