@@ -35,6 +35,8 @@ export function verifyConfiguration(manifest) {
   if (!targets.includes('nsis')) throw new Error('The nsis target is required.');
   if (build.nsis?.perMachine !== false) throw new Error('build.nsis.perMachine must be false (a per-user install needs no administrator).');
   if (build.nsis.deleteAppDataOnUninstall !== false) throw new Error('build.nsis.deleteAppDataOnUninstall must be false: uninstalling keeps the writer\'s screenplays.');
+  if (build.nsis.menuCategory !== 'MindSuite') throw new Error('build.nsis.menuCategory must be MindSuite: the shortcut goes in the MindSuite Start menu folder.');
+  if (build.nsis.include !== 'installer-start-menu.nsh') throw new Error('build.nsis.include must be installer-start-menu.nsh, which removes the old top-level shortcut.');
   if (win.signExecutable !== false || win.forceCodeSigning !== false) throw new Error('Windows builds are unsigned: build.win.signExecutable and forceCodeSigning must be false.');
   if (build.artifactName !== 'KinoMind-${version}-win-x64-setup.${ext}') throw new Error('build.artifactName must be KinoMind-${version}-win-x64-setup.${ext}.');
   if (!publish || publish.owner !== 'chere005' || publish.repo !== 'KinoMind') throw new Error('build.publish must point at the chere005/KinoMind GitHub releases.');

@@ -44,4 +44,15 @@ test('package.json is configured for the per-user, unsigned, data-keeping Window
   verifyAppFeed(feedFile, manifest.build.publish[0]);
   assert.throws(() => verifyConfiguration({ ...manifest, build: { ...manifest.build, nsis: { ...manifest.build.nsis, deleteAppDataOnUninstall: true } } }));
   assert.throws(() => verifyConfiguration({ ...manifest, build: { ...manifest.build, nsis: { ...manifest.build.nsis, perMachine: true } } }));
+  assert.throws(() => verifyConfiguration({ ...manifest, build: { ...manifest.build, nsis: { ...manifest.build.nsis, menuCategory: undefined } } }));
+  assert.throws(() => verifyConfiguration({ ...manifest, build: { ...manifest.build, nsis: { ...manifest.build.nsis, include: undefined } } }));
+});
+
+test('the Start menu script removes only this install\'s old top-level shortcut, after the new one is made', async () => {
+  const script = await readFile(new URL('../installer-start-menu.nsh', import.meta.url), 'utf8');
+  const code = script.split('\n').filter(line => !line.trim().startsWith(';')).join('\n');
+  assert.match(code, /!macro customInstall\n[\s\S]*Delete "\$SMPROGRAMS\\\$\{SHORTCUT_NAME\}\.lnk"[\s\S]*!macroend/);
+  assert.match(code, /\$\{if\} "\$newStartMenuLink" != "\$SMPROGRAMS\\\$\{SHORTCUT_NAME\}\.lnk"/);
+  // A --test-name build must not delete the real KinoMind shortcut, and uninstall must not touch the folder's other apps.
+  assert.doesNotMatch(code, /KinoMind\.lnk|RMDir|customUnInstall/);
 });
